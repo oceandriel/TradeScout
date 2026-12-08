@@ -1,0 +1,37 @@
+# Git & VCS
+.git/
+.gitignore
+.gitattributes
+
+# Python virtual environments & caches
+.venv/
+venv/
+ENV/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local data, SQLite databases & secrets (must stay outside image, mounted via volume)
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.key
+.env
+.env.*
+
+# Tests, logs, IDE & OS files
+tests/
+logs/
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -615,9 +615,56 @@ textarea:focus {
 
 .email-cell {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.email-mailto-link {
+  color: var(--primary);
+  text-decoration: none;
+  font-weight: 500;
+  word-break: break-all;
+}
+
+.email-mailto-link:hover {
+  text-decoration: underline;
+}
+
+.email-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.inline-email-actions {
+  display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.compose-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.compose-footer-left,
+.compose-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+a.btn {
+  text-decoration: none;
 }
 
 .copy-btn {

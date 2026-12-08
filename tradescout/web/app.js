@@ -8,6 +8,7 @@
     clearSerperKey: false,
     clearLlmKey: false,
     leadsCache: [],
+    composeLead: null,
   };
 
   // ------------------------------------------------------------------
@@ -55,6 +56,44 @@
     if (!s) return "";
     if (/^https?:\/\//i.test(s)) return s;
     return `https://${s}`;
+  }
+
+  function isValidEmail(email) {
+    const s = String(email || "").trim();
+    return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
+  }
+
+  function buildEmailDraft(lead) {
+    const company = String(lead.company_name || "").trim() || "your company";
+    const contact = String(lead.contact_person || "").trim();
+    const industry = String(lead.industry || "").trim() || "your industry";
+    const country = String(lead.country || "").trim();
+    const website = String(lead.website || "").trim();
+
+    const greeting = contact ? `Dear ${contact},` : `Dear ${company} Team,`;
+    const locationPart = country ? ` in ${country}` : "";
+    const websitePart = website ? `\nCompany Website: ${website}` : "";
+
+    const subject = `B2B Cooperation Inquiry - ${industry} (${company})`;
+    const body =
+      `${greeting}\n\n` +
+      `I hope this email finds you well.\n\n` +
+      `We came across ${company}${locationPart} while researching partners in the ${industry} sector and would love to explore potential B2B supply or distribution cooperation.` +
+      `${websitePart}\n\n` +
+      `If this aligns with your sourcing needs, please let us know and we would be happy to share our product catalog and quotation.\n\n` +
+      `Best regards,\n` +
+      `[Your Name]\n` +
+      `[Your Company]`;
+
+    return { subject, body };
+  }
+
+  function buildMailtoUri(email, subject, body) {
+    const cleanEmail = String(email || "").trim();
+    const params = [];
+    if (subject) params.push(`subject=${encodeURIComponent(subject)}`);
+    if (body) params.push(`body=${encodeURIComponent(body)}`);
+    return params.length ? `mailto:${cleanEmail}?${params.join("&")}` : `mailto:${cleanEmail}`;
   }
 
   function switchTab(tabName) {
@@ -207,12 +246,12 @@
           <td>${escapeHtml(lead.country)}</td>
           <td>${escapeHtml(lead.industry)}</td>
           <td>${escapeHtml(lead.contact_person || "-")}</td>
-          <td>${renderEmailCell(lead.email)}</td>
+          <td>${renderEmailCell(lead)}</td>
           <td>${renderSourceCell(lead)}</td>
         </tr>`
       )
       .join("");
-    bindCopyButtons(tbody);
+    bindEmailActions(tbody, leads);
   }
 
   // ------------------------------------------------------------------
@@ -265,7 +304,7 @@
           <td>${escapeHtml(lead.country)}</td>
           <td>${escapeHtml(lead.industry)}</td>
           <td>${escapeHtml(lead.contact_person || "-")}</td>
-          <td>${renderEmailCell(lead.email)}</td>
+          <td>${renderEmailCell(lead)}</td>
           <td>${renderSourceCell(lead)}</td>
           <td>
             <div class="row-actions">
@@ -278,7 +317,7 @@
       )
       .join("");
 
-    bindCopyButtons(tbody);
+    bindEmailActions(tbody, items);
     tbody.querySelectorAll("tr").forEach((row) => {
       const leadId = Number(row.dataset.leadId);
       const lead = items.find((x) => x.id === leadId);
@@ -297,12 +336,27 @@
     return `<a class="ext-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`;
   }
 
-  function renderEmailCell(email) {
+  function renderEmailCell(lead) {
+    const email = String(lead.email || "").trim();
     if (!email) return '<span class="hint-text">-</span>';
+    if (!isValidEmail(email)) {
+      return `
+        <div class="email-cell">
+          <span>${escapeHtml(email)}</span>
+          <div class="email-actions">
+            <button type="button" class="copy-btn" data-copy="${escapeHtml(email)}">复制</button>
+          </div>
+        </div>`;
+    }
+    const draft = buildEmailDraft(lead);
+    const mailtoHref = buildMailtoUri(email, draft.subject, draft.body);
     return `
       <div class="email-cell">
-        <span>${escapeHtml(email)}</span>
-        <button type="button" class="copy-btn" data-copy="${escapeHtml(email)}">复制</button>
+        <a class="email-mailto-link" href="${escapeHtml(mailtoHref)}" title="点击调用系统默认邮件客户端">${escapeHtml(email)}</a>
+        <div class="email-actions">
+          <button type="button" class="copy-btn compose-btn" data-compose-id="${escapeHtml(lead.id ?? "")}" data-compose-email="${escapeHtml(email)}">写信</button>
+          <button type="button" class="copy-btn" data-copy="${escapeHtml(email)}">复制</button>
+        </div>
       </div>`;
   }
 
@@ -314,15 +368,28 @@
     return `${provider}${url}`;
   }
 
-  function bindCopyButtons(container) {
-    container.querySelectorAll(".copy-btn").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        try {
-          await navigator.clipboard.writeText(btn.dataset.copy);
-          showToast("邮箱已复制到剪贴板");
-        } catch {
-          showToast("复制失败，请手动选中复制", true);
-        }
+  async function copyText(text, successMsg) {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(successMsg);
+    } catch {
+      showToast("复制失败，请手动选中复制", true);
+    }
+  }
+
+  function bindEmailActions(container, leads) {
+    container.querySelectorAll(".copy-btn[data-copy]").forEach((btn) => {
+      btn.addEventListener("click", () => copyText(btn.dataset.copy, "邮箱已复制到剪贴板"));
+    });
+    container.querySelectorAll(".compose-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idStr = btn.dataset.composeId;
+        const email = btn.dataset.composeEmail;
+        const matched =
+          (leads || []).find((x) => String(x.id ?? "") === idStr && (!email || x.email === email)) ||
+          (leads || []).find((x) => x.email === email) ||
+          { email };
+        openComposeModal(matched);
       });
     });
   }
@@ -353,6 +420,32 @@
     }
   }
 
+  function collectEditModalLeadSnapshot() {
+    return {
+      id: document.getElementById("editLeadId").value,
+      company_name: document.getElementById("editCompanyName").value.trim(),
+      website: document.getElementById("editWebsite").value.trim(),
+      country: document.getElementById("editCountry").value.trim(),
+      industry: document.getElementById("editIndustry").value.trim(),
+      contact_person: document.getElementById("editContactPerson").value.trim(),
+      email: document.getElementById("editEmail").value.trim(),
+      status: document.getElementById("editStatus").value,
+      notes: document.getElementById("editNotes").value.trim(),
+    };
+  }
+
+  function syncEditModalEmailActions() {
+    const snapshot = collectEditModalLeadSnapshot();
+    const actionsEl = document.getElementById("editEmailActions");
+    if (!isValidEmail(snapshot.email)) {
+      actionsEl.classList.add("hidden");
+      return;
+    }
+    const draft = buildEmailDraft(snapshot);
+    document.getElementById("editMailtoLink").href = buildMailtoUri(snapshot.email, draft.subject, draft.body);
+    actionsEl.classList.remove("hidden");
+  }
+
   function openEditModal(lead) {
     document.getElementById("editLeadId").value = lead.id;
     document.getElementById("editCompanyName").value = lead.company_name || "";
@@ -363,11 +456,38 @@
     document.getElementById("editEmail").value = lead.email || "";
     document.getElementById("editStatus").value = lead.status || "new";
     document.getElementById("editNotes").value = lead.notes || "";
+    syncEditModalEmailActions();
     document.getElementById("editModal").classList.remove("hidden");
   }
 
   function closeEditModal() {
     document.getElementById("editModal").classList.add("hidden");
+  }
+
+  function syncComposeMailtoAnchor() {
+    const email = document.getElementById("composeTo").value.trim();
+    const subject = document.getElementById("composeSubject").value;
+    const body = document.getElementById("composeBody").value;
+    document.getElementById("composeMailtoAnchor").href = buildMailtoUri(email, subject, body);
+  }
+
+  function openComposeModal(lead) {
+    const email = String(lead.email || "").trim();
+    if (!isValidEmail(email)) {
+      showToast("该客户暂无有效邮箱地址", true);
+      return;
+    }
+    state.composeLead = { ...lead, email };
+    const draft = buildEmailDraft(state.composeLead);
+    document.getElementById("composeTo").value = email;
+    document.getElementById("composeSubject").value = draft.subject;
+    document.getElementById("composeBody").value = draft.body;
+    syncComposeMailtoAnchor();
+    document.getElementById("composeModal").classList.remove("hidden");
+  }
+
+  function closeComposeModal() {
+    document.getElementById("composeModal").classList.add("hidden");
   }
 
   // ------------------------------------------------------------------
@@ -548,6 +668,40 @@
     document.getElementById("btnCloseModal").addEventListener("click", closeEditModal);
     document.getElementById("btnCancelModal").addEventListener("click", closeEditModal);
     document.querySelector("#editModal .modal-backdrop").addEventListener("click", closeEditModal);
+    ["editEmail", "editCompanyName", "editContactPerson", "editIndustry", "editCountry", "editWebsite"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", syncEditModalEmailActions);
+    });
+    document.getElementById("btnEditCompose").addEventListener("click", () => {
+      openComposeModal(collectEditModalLeadSnapshot());
+    });
+    document.getElementById("btnEditCopyEmail").addEventListener("click", () => {
+      const email = document.getElementById("editEmail").value.trim();
+      if (email) copyText(email, "邮箱已复制到剪贴板");
+    });
+
+    // Compose mailto modal
+    document.getElementById("btnCloseComposeModal").addEventListener("click", closeComposeModal);
+    document.getElementById("btnCancelComposeModal").addEventListener("click", closeComposeModal);
+    document.querySelector("#composeModal .modal-backdrop").addEventListener("click", closeComposeModal);
+    document.getElementById("composeSubject").addEventListener("input", syncComposeMailtoAnchor);
+    document.getElementById("composeBody").addEventListener("input", syncComposeMailtoAnchor);
+    document.getElementById("btnComposeReset").addEventListener("click", () => {
+      if (!state.composeLead) return;
+      const draft = buildEmailDraft(state.composeLead);
+      document.getElementById("composeSubject").value = draft.subject;
+      document.getElementById("composeBody").value = draft.body;
+      syncComposeMailtoAnchor();
+      showToast("已恢复默认邮件模板");
+    });
+    document.getElementById("btnComposeCopyEmail").addEventListener("click", () => {
+      const email = document.getElementById("composeTo").value.trim();
+      if (email) copyText(email, "邮箱已复制到剪贴板");
+    });
+    document.getElementById("btnComposeCopyAll").addEventListener("click", () => {
+      const subject = document.getElementById("composeSubject").value.trim();
+      const body = document.getElementById("composeBody").value.trim();
+      copyText(`Subject: ${subject}\n\n${body}`, "邮件主题与正文已复制到剪贴板");
+    });
     document.getElementById("editLeadForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const id = document.getElementById("editLeadId").value;

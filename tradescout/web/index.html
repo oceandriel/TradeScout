@@ -398,6 +398,11 @@
         <div class="form-group">
           <label for="editEmail">邮箱</label>
           <input id="editEmail" type="email" />
+          <div id="editEmailActions" class="inline-email-actions hidden">
+            <a id="editMailtoLink" class="btn btn-secondary btn-sm" href="#">打开邮件客户端</a>
+            <button id="btnEditCompose" class="btn btn-ghost btn-sm" type="button">编辑开发信</button>
+            <button id="btnEditCopyEmail" class="btn btn-ghost btn-sm" type="button">复制邮箱</button>
+          </div>
         </div>
         <div class="form-group">
           <label for="editStatus">状态</label>
@@ -416,6 +421,47 @@
           <button class="btn btn-primary" type="submit">保存修改</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Compose Mailto Modal -->
+  <div id="composeModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3>快捷发送邮件（Mailto）</h3>
+          <span class="hint-text">仅调用系统默认邮件客户端并预填草稿，不会自动发送邮件</span>
+        </div>
+        <button id="btnCloseComposeModal" class="btn btn-ghost btn-sm" type="button">✕</button>
+      </div>
+      <div class="form-grid">
+        <div class="form-group full-row">
+          <label for="composeTo">收件人</label>
+          <div class="input-with-btn">
+            <input id="composeTo" type="email" readonly />
+            <button id="btnComposeCopyEmail" class="btn btn-ghost btn-sm" type="button">复制邮箱</button>
+          </div>
+        </div>
+        <div class="form-group full-row">
+          <label for="composeSubject">邮件主题（可编辑）</label>
+          <input id="composeSubject" type="text" />
+        </div>
+        <div class="form-group full-row">
+          <label for="composeBody">邮件正文（可编辑）</label>
+          <textarea id="composeBody" rows="9"></textarea>
+        </div>
+        <div class="compose-footer full-row">
+          <div class="compose-footer-left">
+            <button id="btnComposeReset" class="btn btn-ghost btn-sm" type="button">恢复默认模板</button>
+            <button id="btnComposeCopyAll" class="btn btn-ghost btn-sm" type="button">复制主题与正文</button>
+          </div>
+          <div class="compose-footer-right">
+            <button id="btnCancelComposeModal" class="btn btn-ghost" type="button">关闭</button>
+            <a id="composeMailtoAnchor" class="btn btn-primary" href="#">打开默认邮件客户端</a>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 

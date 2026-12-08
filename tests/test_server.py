@@ -45,12 +45,20 @@ class TestHTTPServer(unittest.TestCase):
     def test_ui_and_health(self) -> None:
         status, html = self._req("/")
         self.assertEqual(status, 200)
-        self.assertIn("TradeScout", html.decode("utf-8"))
+        html_text = html.decode("utf-8")
+        self.assertIn("TradeScout", html_text)
+        self.assertIn("composeModal", html_text)
+        self.assertIn("composeMailtoAnchor", html_text)
 
-        for static_path in ("/static/styles.css", "/static/app.js"):
-            st, body = self._req(static_path)
-            self.assertEqual(st, 200)
-            self.assertGreater(len(body), 100)
+        st_css, body_css = self._req("/static/styles.css")
+        self.assertEqual(st_css, 200)
+        self.assertGreater(len(body_css), 100)
+
+        st_js, body_js = self._req("/static/app.js")
+        self.assertEqual(st_js, 200)
+        js_text = body_js.decode("utf-8")
+        self.assertIn("buildMailtoUri", js_text)
+        self.assertIn("buildEmailDraft", js_text)
 
         status, body = self._req("/api/health")
         self.assertEqual(status, 200)
