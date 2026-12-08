@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TradeScout · 外贸 B2B 客户搜索 Agent</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-logo">TS</div>
+        <div>
+          <div class="brand-title">TradeScout</div>
+          <div class="brand-sub">外贸 B2B 客户搜索 Agent</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist">
+        <button class="nav-tab active" data-tab="search" type="button">客户搜索</button>
+        <button class="nav-tab" data-tab="leads" type="button">客户库 <span id="navLeadsCount" class="pill-count">0</span></button>
+        <button class="nav-tab" data-tab="settings" type="button">系统设置</button>
+      </nav>
+
+      <div class="topbar-status">
+        <button id="configWarningBtn" class="warning-badge hidden" type="button">
+          ⚠ 未配置 Serper Key
+        </button>
+        <div class="mini-stats">
+          <span>含邮箱 <strong id="statWithEmail">0</strong></span>
+          <span>星标 <strong id="statStarred">0</strong></span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden" role="status"></div>
+
+    <!-- ==================== TAB 1: SEARCH AGENT ==================== -->
+    <section id="tab-search" class="tab-panel active">
+      <div class="grid-search">
+        <div class="card">
+          <div class="card-header">
+            <h2>发起 B2B 客户搜索</h2>
+            <span class="hint-text">输入目标行业与国家，Agent 自动检索官网与联系方式</span>
+          </div>
+
+          <form id="searchForm" class="form-grid">
+            <div class="form-group">
+              <label for="inputIndustry">目标行业 <span class="req">*</span></label>
+              <input id="inputIndustry" type="text" required placeholder="例如：LED Lighting / Solar Inverter / Medical Gloves" />
+              <div class="quick-chips" data-target="inputIndustry">
+                <button type="button" class="chip" data-value="LED Lighting">LED Lighting</button>
+                <button type="button" class="chip" data-value="Solar Inverter">Solar Inverter</button>
+                <button type="button" class="chip" data-value="Packaging Machinery">Packaging Machinery</button>
+                <button type="button" class="chip" data-value="Auto Parts">Auto Parts</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="inputCountry">目标国家 / 地区 <span class="req">*</span></label>
+              <input id="inputCountry" type="text" required placeholder="例如：Germany / United States / UAE" />
+              <div class="quick-chips" data-target="inputCountry">
+                <button type="button" class="chip" data-value="Germany">Germany</button>
+                <button type="button" class="chip" data-value="United States">United States</button>
+                <button type="button" class="chip" data-value="United Kingdom">United Kingdom</button>
+                <button type="button" class="chip" data-value="UAE">UAE</button>
+                <button type="button" class="chip" data-value="Australia">Australia</button>
+                <button type="button" class="chip" data-value="Brazil">Brazil</button>
+              </div>
+            </div>
+
+            <div class="form-group full-row">
+              <label for="inputKeywords">补充关键词 / 客户类型（可选）</label>
+              <input id="inputKeywords" type="text" placeholder="例如：importer, distributor, wholesaler, OEM（留空自动匹配 B2B 买家）" />
+            </div>
+
+            <div class="form-group">
+              <label for="selectDepth">搜索深度</label>
+              <select id="selectDepth">
+                <option value="2">快速探索（2 组搜索词）</option>
+                <option value="3" selected>标准搜索（3 组搜索词）</option>
+                <option value="5">深度挖掘（5 组搜索词）</option>
+              </select>
+            </div>
+
+            <div class="form-group checkbox-wrap">
+              <label class="checkbox-label">
+                <input id="chkCrawl" type="checkbox" checked />
+                <span>自动访问候选官网与 Contact 页面提取邮箱</span>
+              </label>
+            </div>
+
+            <div class="form-actions full-row">
+              <button id="btnStartSearch" class="btn btn-primary" type="submit">
+                开始搜索潜在客户
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>最近搜索任务</h2>
+            <button id="btnRefreshTasks" class="btn btn-ghost btn-sm" type="button">刷新</button>
+          </div>
+          <div id="recentTasksList" class="task-list">
+            <div class="empty-state">暂无搜索任务</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active Task Progress & Results -->
+      <div id="activeTaskCard" class="card hidden">
+        <div class="card-header">
+          <div>
+            <h2 id="taskTitle">任务执行详情</h2>
+            <div id="taskMeta" class="hint-text"></div>
+          </div>
+          <div class="task-header-right">
+            <span id="taskStatusBadge" class="status-badge">pending</span>
+            <button id="btnExportTaskCsv" class="btn btn-secondary btn-sm hidden" type="button">导出本次 CSV</button>
+          </div>
+        </div>
+
+        <div class="progress-wrap">
+          <div class="progress-bar">
+            <div id="taskProgressFill" class="progress-fill" style="width: 0%"></div>
+          </div>
+          <div class="progress-info">
+            <span id="taskCurrentStep">等待中...</span>
+            <span id="taskProgressPct">0%</span>
+          </div>
+        </div>
+
+        <div class="task-details-grid">
+          <div>
+            <h3>生成的搜索指令</h3>
+            <ul id="taskQueriesList" class="query-list"></ul>
+          </div>
+          <div>
+            <h3>Agent 执行日志</h3>
+            <pre id="taskLogsBox" class="logs-box"></pre>
+          </div>
+        </div>
+
+        <div class="task-results-section">
+          <div class="section-bar">
+            <h3>本次发现的潜在客户（<span id="taskLeadsCount">0</span>）</h3>
+          </div>
+          <div class="table-wrap">
+            <table class="leads-table">
+              <thead>
+                <tr>
+                  <th>公司名称</th>
+                  <th>官网</th>
+                  <th>国家</th>
+                  <th>行业</th>
+                  <th>联系人</th>
+                  <th>邮箱</th>
+                  <th>信息来源</th>
+                </tr>
+              </thead>
+              <tbody id="taskLeadsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: LEADS CRM ==================== -->
+    <section id="tab-leads" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>潜在客户数据库</h2>
+            <span class="hint-text">已自动按域名去重入库，支持筛选、编辑、星标及导出（不含自动发信）</span>
+          </div>
+          <div class="toolbar-actions">
+            <button id="btnExportCsv" class="btn btn-secondary btn-sm" type="button">导出 CSV</button>
+            <button id="btnExportJson" class="btn btn-ghost btn-sm" type="button">导出 JSON</button>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <input id="filterQ" type="text" placeholder="搜索公司名 / 域名 / 邮箱 / 联系人..." />
+          <input id="filterCountry" type="text" placeholder="按国家筛选" />
+          <input id="filterIndustry" type="text" placeholder="按行业筛选" />
+          <select id="filterStatus">
+            <option value="">全部状态</option>
+            <option value="new">新线索</option>
+            <option value="starred">已星标</option>
+            <option value="archived">已归档</option>
+          </select>
+          <label class="checkbox-label inline-check">
+            <input id="filterHasEmail" type="checkbox" />
+            <span>仅含邮箱</span>
+          </label>
+          <button id="btnApplyFilter" class="btn btn-primary btn-sm" type="button">筛选</button>
+          <button id="btnResetFilter" class="btn btn-ghost btn-sm" type="button">重置</button>
+        </div>
+
+        <div class="table-wrap">
+          <table class="leads-table">
+            <thead>
+              <tr>
+                <th>公司名称</th>
+                <th>官网</th>
+                <th>国家</th>
+                <th>行业</th>
+                <th>联系人</th>
+                <th>邮箱</th>
+                <th>信息来源</th>
+                <th class="col-actions">操作</th>
+              </tr>
+            </thead>
+            <tbody id="leadsTableBody"></tbody>
+          </table>
+        </div>
+        <div id="leadsEmpty" class="empty-state hidden">暂无符合条件的客户资料</div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: SETTINGS ==================== -->
+    <section id="tab-settings" class="tab-panel">
+      <form id="settingsForm" class="settings-layout">
+        <!-- Search Engine Settings -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>搜索引擎配置</h2>
+              <span class="hint-text">当前主搜索引擎为 Serper（Google Search API），架构预留可扩展接口</span>
+            </div>
+            <button id="btnTestSearch" class="btn btn-secondary btn-sm" type="button">测试搜索连接</button>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="setSearchProvider">当前搜索引擎</label>
+              <select id="setSearchProvider"></select>
+            </div>
+
+            <div class="form-group">
+              <label for="setSerperKey">
+                Serper API Key
+                <span id="serperKeyStatus" class="key-badge"></span>
+              </label>
+              <div class="input-with-btn">
+                <input id="setSerperKey" type="password" autocomplete="off" placeholder="输入新的 Serper API Key（留空保留现有密钥）" />
+                <button id="btnClearSerperKey" class="btn btn-ghost btn-sm" type="button">清空</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="setSerperEndpoint">Serper API Endpoint</label>
+              <input id="setSerperEndpoint" type="text" placeholder="https://google.serper.dev/search" />
+            </div>
+
+            <div class="form-group">
+              <label for="setSerperHl">默认搜索语言 (hl)</label>
+              <input id="setSerperHl" type="text" placeholder="en" />
+            </div>
+
+            <div class="form-group">
+              <label for="setResultsPerQuery">每次查询返回结果数</label>
+              <input id="setResultsPerQuery" type="number" min="3" max="20" />
+            </div>
+          </div>
+          <div id="searchTestResult" class="test-result hidden"></div>
+        </div>
+
+        <!-- LLM Settings -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>LLM 模型配置（OpenAI 兼容接口）</h2>
+              <span class="hint-text">支持 OpenAI、DeepSeek、通义千问、Gemini、OpenRouter、Ollama 或自定义接口</span>
+            </div>
+            <button id="btnTestLlm" class="btn btn-secondary btn-sm" type="button">测试 LLM 连接</button>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group full-row">
+              <label class="checkbox-label">
+                <input id="setLlmEnabled" type="checkbox" />
+                <span>启用 LLM 智能规划搜索词与抽取客户信息（关闭或未配置时自动降级为内置规则模式）</span>
+              </label>
+            </div>
+
+            <div class="form-group">
+              <label for="setLlmPreset">模型服务商预设</label>
+              <select id="setLlmPreset"></select>
+            </div>
+
+            <div class="form-group">
+              <label for="setLlmModel">模型名称 (Model)</label>
+              <input id="setLlmModel" type="text" placeholder="例如：gpt-4o-mini / deepseek-chat / qwen-plus" />
+            </div>
+
+            <div class="form-group">
+              <label for="setLlmBaseUrl">API Base URL</label>
+              <input id="setLlmBaseUrl" type="text" placeholder="https://api.openai.com/v1" />
+            </div>
+
+            <div class="form-group">
+              <label for="setLlmKey">
+                LLM API Key
+                <span id="llmKeyStatus" class="key-badge"></span>
+              </label>
+              <div class="input-with-btn">
+                <input id="setLlmKey" type="password" autocomplete="off" placeholder="输入新的 LLM API Key（本地 Ollama 可留空）" />
+                <button id="btnClearLlmKey" class="btn btn-ghost btn-sm" type="button">清空</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="setLlmTemp">Temperature</label>
+              <input id="setLlmTemp" type="number" step="0.1" min="0" max="1.5" />
+            </div>
+          </div>
+          <div id="llmTestResult" class="test-result hidden"></div>
+        </div>
+
+        <!-- Agent Crawler Settings -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Agent 抓取与执行参数</h2>
+              <span class="hint-text">所有配置持久化保存在本地 SQLite 数据库，无需手动编辑 .env</span>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group full-row">
+              <label class="checkbox-label">
+                <input id="setCrawlWebsites" type="checkbox" />
+                <span>默认开启官网抓取（访问首页及 Contact 页面以提取公开邮箱）</span>
+              </label>
+            </div>
+
+            <div class="form-group">
+              <label for="setMaxSites">单次任务最多分析网站数</label>
+              <input id="setMaxSites" type="number" min="1" max="25" />
+            </div>
+
+            <div class="form-group">
+              <label for="setCrawlTimeout">网页抓取超时（秒）</label>
+              <input id="setCrawlTimeout" type="number" min="3" max="20" />
+            </div>
+
+            <div class="form-group">
+              <label for="setMaxQueries">默认搜索词数量</label>
+              <input id="setMaxQueries" type="number" min="1" max="6" />
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-footer">
+          <button id="btnSaveSettings" class="btn btn-primary btn-lg" type="submit">保存全部设置</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <!-- Edit Lead Modal -->
+  <div id="editModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>编辑客户资料</h3>
+        <button id="btnCloseModal" class="btn btn-ghost btn-sm" type="button">✕</button>
+      </div>
+      <form id="editLeadForm" class="form-grid">
+        <input id="editLeadId" type="hidden" />
+        <div class="form-group">
+          <label for="editCompanyName">公司名称</label>
+          <input id="editCompanyName" type="text" required />
+        </div>
+        <div class="form-group">
+          <label for="editWebsite">官网</label>
+          <input id="editWebsite" type="text" />
+        </div>
+        <div class="form-group">
+          <label for="editCountry">国家</label>
+          <input id="editCountry" type="text" />
+        </div>
+        <div class="form-group">
+          <label for="editIndustry">行业</label>
+          <input id="editIndustry" type="text" />
+        </div>
+        <div class="form-group">
+          <label for="editContactPerson">联系人</label>
+          <input id="editContactPerson" type="text" />
+        </div>
+        <div class="form-group">
+          <label for="editEmail">邮箱</label>
+          <input id="editEmail" type="email" />
+        </div>
+        <div class="form-group">
+          <label for="editStatus">状态</label>
+          <select id="editStatus">
+            <option value="new">新线索</option>
+            <option value="starred">已星标</option>
+            <option value="archived">已归档</option>
+          </select>
+        </div>
+        <div class="form-group full-row">
+          <label for="editNotes">备注</label>
+          <textarea id="editNotes" rows="3"></textarea>
+        </div>
+        <div class="modal-actions full-row">
+          <button id="btnCancelModal" class="btn btn-ghost" type="button">取消</button>
+          <button class="btn btn-primary" type="submit">保存修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+[Unit]
+Description=TradeScout B2B Customer Search Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tradescout
+Group=tradescout
+WorkingDirectory=/opt/TradeScout
+Environment="PYTHONUNBUFFERED=1"
+Environment="TRADESCOUT_HOST=127.0.0.1"
+Environment="TRADESCOUT_PORT=8080"
+Environment="TRADESCOUT_DATA_DIR=/var/lib/tradescout"
+ExecStart=/opt/TradeScout/.venv/bin/python -m tradescout
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+# Basic process hardening
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
