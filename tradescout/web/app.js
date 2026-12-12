@@ -240,8 +240,11 @@
           (t) => `
           <div class="task-item ${t.id === state.activeTaskId ? "active" : ""}" data-task-id="${escapeHtml(t.id)}">
             <div class="task-item-top">
-              <span>${escapeHtml(t.industry)} · ${escapeHtml(t.country)}</span>
-              <span class="status-badge ${escapeHtml(t.status)}">${escapeHtml(t.status)}</span>
+              <span class="task-item-title">${escapeHtml(t.industry)} · ${escapeHtml(t.country)}</span>
+              <span class="task-item-right">
+                <span class="status-badge ${escapeHtml(t.status)}">${escapeHtml(t.status)}</span>
+                <button type="button" class="task-delete" data-task-id="${escapeHtml(t.id)}" title="删除该任务">删除</button>
+              </span>
             </div>
             <div class="task-item-sub">
               <span>线索: ${t.leads_count} 家</span>
@@ -253,6 +256,13 @@
 
       listEl.querySelectorAll(".task-item").forEach((el) => {
         el.addEventListener("click", () => selectTask(el.dataset.taskId));
+      });
+
+      listEl.querySelectorAll(".task-delete").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          deleteTask(btn.dataset.taskId);
+        });
       });
 
       if (!state.activeTaskId && items.length) {
@@ -269,6 +279,22 @@
       el.classList.toggle("active", el.dataset.taskId === taskId);
     });
     await pollTaskOnce(taskId);
+  }
+
+  async function deleteTask(taskId) {
+    if (!confirm("确定删除这条搜索任务吗？已入库的客户资料会保留。")) return;
+    try {
+      await api(`/api/tasks/${encodeURIComponent(taskId)}`, { method: "DELETE" });
+      if (state.activeTaskId === taskId) {
+        clearTimeout(state.pollTimer);
+        state.activeTaskId = null;
+        document.getElementById("activeTaskCard").classList.add("hidden");
+      }
+      showToast("搜索任务已删除");
+      await loadTasks();
+    } catch (err) {
+      showToast(err.message, true);
+    }
   }
 
   async function pollTaskOnce(taskId) {

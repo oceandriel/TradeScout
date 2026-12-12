@@ -295,6 +295,12 @@ class Database:
             ).fetchall()
         return [self._task_row_to_dict(r) for r in rows]
 
+    def delete_task(self, task_id: str) -> bool:
+        """Delete a search task; its leads stay in the library with task_id set to NULL."""
+        with self._connect() as conn:
+            cursor = conn.execute("DELETE FROM search_tasks WHERE id = ?", (task_id,))
+            return cursor.rowcount > 0
+
     @staticmethod
     def _task_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
         return {

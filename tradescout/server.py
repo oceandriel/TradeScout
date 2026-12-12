@@ -309,6 +309,18 @@ class TradeScoutHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
 
+        if path.startswith("/api/tasks/"):
+            task_id = path[len("/api/tasks/") :].strip("/")
+            if not task_id:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "无效的任务 ID"})
+                return
+            deleted = self.app.db.delete_task(task_id)
+            if not deleted:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "未找到该搜索任务"})
+                return
+            self._send_json(HTTPStatus.OK, {"deleted": True, "id": task_id})
+            return
+
         if path.startswith("/api/leads/"):
             lead_id = self._parse_lead_id(path[len("/api/leads/") :])
             if lead_id is None:
