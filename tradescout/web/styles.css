@@ -9,7 +9,7 @@
   --surface: #ffffff;
   --ink: #14140f;
   --ink-2: #3e3e37;
-  --muted: #6d6d63;
+  --muted: #5c5c53;
   --rule: #dad8ce;
   --rule-strong: #b6b4a7;
   --accent: #ff4a1c;
@@ -111,9 +111,9 @@ body {
 
 .brand-sub {
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: 9.5px;
   font-weight: 500;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--muted);
   margin-top: 2px;
@@ -145,7 +145,7 @@ body {
 
 .nav-tab .nav-idx {
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: 9.5px;
   letter-spacing: 0.1em;
   color: var(--rule-strong);
   transform: translateY(-4px);
@@ -182,7 +182,7 @@ body {
 
 .pill-count {
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.04em;
   line-height: 1;
@@ -202,7 +202,7 @@ body {
 
 .warning-badge {
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -221,7 +221,7 @@ body {
 
 .topbar-mark {
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: 9.5px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--muted);
@@ -283,9 +283,9 @@ body {
   align-items: center;
   gap: 8px;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 10.5px;
   font-weight: 500;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -350,9 +350,9 @@ body {
 .stat-label {
   display: block;
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: 10px;
   font-weight: 500;
-  letter-spacing: 0.15em;
+  letter-spacing: 0.13em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -449,9 +449,9 @@ body {
 .panel-index {
   display: block;
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: 10.5px;
   font-weight: 500;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--muted);
   margin-bottom: 8px;
@@ -468,8 +468,8 @@ body {
 .hint-text {
   display: block;
   margin-top: 5px;
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: 13px;
+  line-height: 1.55;
   color: var(--muted);
 }
 
@@ -499,9 +499,9 @@ body {
   align-items: center;
   gap: 8px;
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -530,7 +530,7 @@ textarea {
 
 input::placeholder,
 textarea::placeholder {
-  color: #a4a298;
+  color: #8f8d82;
 }
 
 input[type="text"]:hover,
@@ -590,7 +590,7 @@ textarea {
   align-items: center;
   gap: 9px;
   font-family: var(--sans) !important;
-  font-size: 12.5px !important;
+  font-size: 13px !important;
   font-weight: 400 !important;
   letter-spacing: 0 !important;
   text-transform: none !important;
@@ -620,10 +620,10 @@ textarea {
   background: transparent;
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 8.5px;
-  letter-spacing: 0.08em;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  padding: 4px 7px;
+  padding: 5px 8px;
   cursor: pointer;
   transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
 }
@@ -632,6 +632,33 @@ textarea {
   border-color: var(--ink);
   color: var(--ink);
   background: var(--paper);
+}
+
+.chip-edit {
+  border-style: dashed;
+}
+
+.chip-edit:hover {
+  border-style: solid;
+}
+
+.quick-editor {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 8px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+.quick-editor input {
+  flex: 1 1 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  font-size: 12.5px;
 }
 
 .form-actions {
@@ -651,9 +678,9 @@ textarea {
   border-radius: 0;
   padding: 11px 18px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   line-height: 1;
   cursor: pointer;
@@ -681,12 +708,12 @@ a.btn {
 
 .btn-sm {
   padding: 8px 12px;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .btn-lg {
   padding: 15px 30px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .btn-primary {
@@ -728,7 +755,7 @@ a.btn {
   border-color: transparent;
   color: var(--muted);
   padding: 4px 2px;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .btn-danger-ghost:hover:not(:disabled) {
@@ -791,7 +818,7 @@ a.btn {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -802,8 +829,8 @@ a.btn {
   gap: 10px;
   margin-top: 6px;
   font-family: var(--mono);
-  font-size: 8.5px;
-  letter-spacing: 0.08em;
+  font-size: 10px;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -813,9 +840,9 @@ a.btn {
   align-items: center;
   gap: 5px;
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   line-height: 1;
   padding: 5px 7px;
@@ -880,8 +907,8 @@ a.btn {
   gap: 12px;
   margin-top: 8px;
   font-family: var(--mono);
-  font-size: 8.5px;
-  letter-spacing: 0.1em;
+  font-size: 10px;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -901,9 +928,9 @@ a.btn {
 .task-results-section h3 {
   margin: 0 0 12px;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 10.5px;
   font-weight: 500;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -926,7 +953,7 @@ a.btn {
 
 .query-list code {
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--ink);
 }
 
@@ -937,7 +964,7 @@ a.btn {
   color: #dedcd3;
   padding: 14px 16px;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 11.5px;
   line-height: 1.7;
   max-height: 180px;
   overflow-y: auto;
@@ -994,7 +1021,7 @@ a.btn {
 .leads-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .leads-table th,
@@ -1008,9 +1035,9 @@ a.btn {
 .leads-table th {
   padding-top: 14px;
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
   background: var(--paper);
@@ -1040,7 +1067,7 @@ a.btn {
 .note-sub {
   margin-top: 4px;
   max-width: 300px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 400;
   line-height: 1.5;
   color: var(--muted);
@@ -1088,8 +1115,8 @@ a.btn {
 
 .copy-btn {
   font-family: var(--mono);
-  font-size: 8.5px;
-  letter-spacing: 0.1em;
+  font-size: 10px;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   padding: 4px 6px;
   border: 1px solid var(--rule-strong);
@@ -1110,8 +1137,8 @@ a.btn {
   padding: 2px 5px;
   border: 1px solid var(--rule);
   font-family: var(--mono);
-  font-size: 8px;
-  letter-spacing: 0.08em;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -1157,9 +1184,9 @@ a.btn {
 
 .key-badge {
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: 9.5px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   padding: 3px 6px;
   border: 1px solid var(--rule-strong);
@@ -1181,8 +1208,8 @@ a.btn {
   margin-top: 18px;
   padding: 11px 14px;
   border: 1px solid var(--rule);
-  font-size: 12.5px;
-  line-height: 1.5;
+  font-size: 13px;
+  line-height: 1.55;
 }
 
 .test-result.ok {
@@ -1211,8 +1238,8 @@ a.btn {
   padding: 36px 16px;
   text-align: center;
   font-family: var(--mono);
-  font-size: 9px;
-  letter-spacing: 0.14em;
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -1232,8 +1259,8 @@ a.btn {
   border-left: 3px solid var(--accent);
   color: var(--paper);
   font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.06em;
+  font-size: 11px;
+  letter-spacing: 0.05em;
   line-height: 1.5;
   animation: toastIn 0.2s ease both;
 }
@@ -1353,8 +1380,8 @@ a.btn {
   flex-wrap: wrap;
   gap: 8px 20px;
   font-family: var(--mono);
-  font-size: 8.5px;
-  letter-spacing: 0.16em;
+  font-size: 10px;
+  letter-spacing: 0.13em;
   text-transform: uppercase;
   color: var(--muted);
 }

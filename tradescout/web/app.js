@@ -113,6 +113,101 @@
   }
 
   // ------------------------------------------------------------------
+  // Quick tags (customizable, stored per browser)
+  // ------------------------------------------------------------------
+
+  const QUICK_TAGS_PREFIX = "tradescout.quickTags.";
+
+  function readQuickTags(targetId) {
+    try {
+      const raw = localStorage.getItem(QUICK_TAGS_PREFIX + targetId);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return null;
+      return parsed.filter((tag) => typeof tag === "string" && tag.trim());
+    } catch {
+      return null;
+    }
+  }
+
+  function writeQuickTags(targetId, tags) {
+    try {
+      localStorage.setItem(QUICK_TAGS_PREFIX + targetId, JSON.stringify(tags));
+    } catch {
+      // 浏览器禁用本地存储时仅当前页面生效
+    }
+  }
+
+  function removeQuickTags(targetId) {
+    try {
+      localStorage.removeItem(QUICK_TAGS_PREFIX + targetId);
+    } catch {
+      // ignore
+    }
+  }
+
+  function renderQuickChips(group, tags) {
+    group.innerHTML =
+      tags
+        .map(
+          (tag) =>
+            `<button type="button" class="chip" data-value="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`
+        )
+        .join("") +
+      '<button type="button" class="chip chip-edit" data-action="edit-quick-tags" title="自定义快捷标签（保存在本机浏览器）">+ 自定义</button>';
+  }
+
+  function openQuickTagEditor(group, targetId, defaults) {
+    if (group.querySelector(".quick-editor")) return;
+    const current = readQuickTags(targetId) || defaults;
+    const editor = document.createElement("div");
+    editor.className = "quick-editor";
+    editor.innerHTML = `
+      <input type="text" class="quick-editor-input" placeholder="用逗号分隔多个标签" />
+      <button type="button" class="btn btn-primary btn-sm" data-action="save">保存</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="reset">恢复默认</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="cancel">取消</button>
+    `;
+    const input = editor.querySelector(".quick-editor-input");
+    input.value = current.join(", ");
+    group.appendChild(editor);
+    input.focus();
+    input.select();
+
+    const save = () => {
+      const tags = input.value
+        .split(/[,，]/)
+        .map((tag) => tag.trim())
+        .filter(Boolean)
+        .filter((tag, index, list) => list.indexOf(tag) === index)
+        .slice(0, 16);
+      writeQuickTags(targetId, tags);
+      renderQuickChips(group, tags);
+    };
+
+    editor.addEventListener("click", (e) => {
+      const action = e.target.closest("[data-action]")?.dataset.action;
+      if (action === "save") {
+        save();
+      } else if (action === "reset") {
+        removeQuickTags(targetId);
+        renderQuickChips(group, defaults);
+      } else if (action === "cancel") {
+        editor.remove();
+      }
+    });
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        save();
+      } else if (e.key === "Escape") {
+        editor.remove();
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------
   // Stats & Navigation
   // ------------------------------------------------------------------
 
@@ -594,14 +689,24 @@
 
     document.getElementById("configWarningBtn").addEventListener("click", () => switchTab("settings"));
 
-    // Quick-fill chips
+    // Quick-fill chips (customizable per browser)
     document.querySelectorAll(".quick-chips").forEach((group) => {
-      const targetInput = document.getElementById(group.dataset.target);
-      group.querySelectorAll(".chip").forEach((chip) => {
-        chip.addEventListener("click", () => {
-          targetInput.value = chip.dataset.value;
-          targetInput.focus();
-        });
+      const targetId = group.dataset.target;
+      const targetInput = document.getElementById(targetId);
+      if (!targetInput) return;
+      const defaults = Array.from(group.querySelectorAll(".chip")).map((chip) => chip.dataset.value);
+      const saved = readQuickTags(targetId);
+      renderQuickChips(group, saved !== null ? saved : defaults);
+
+      group.addEventListener("click", (e) => {
+        const chip = e.target.closest(".chip");
+        if (!chip) return;
+        if (chip.dataset.action === "edit-quick-tags") {
+          openQuickTagEditor(group, targetId, defaults);
+          return;
+        }
+        targetInput.value = chip.dataset.value;
+        targetInput.focus();
       });
     });
 
