@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#f2f1ec" />
+  <meta name="description" content="TradeScout — 轻量级外贸 B2B 客户搜索 Agent" />
   <title>TradeScout · 外贸 B2B 客户搜索 Agent</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
@@ -10,27 +12,30 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <div class="brand-logo">TS</div>
-        <div>
+        <div class="brand-logo" aria-hidden="true">TS</div>
+        <div class="brand-text">
           <div class="brand-title">TradeScout</div>
-          <div class="brand-sub">外贸 B2B 客户搜索 Agent</div>
+          <div class="brand-sub">B2B Lead Intelligence</div>
         </div>
       </div>
 
-      <nav class="nav-tabs" role="tablist">
-        <button class="nav-tab active" data-tab="search" type="button">客户搜索</button>
-        <button class="nav-tab" data-tab="leads" type="button">客户库 <span id="navLeadsCount" class="pill-count">0</span></button>
-        <button class="nav-tab" data-tab="settings" type="button">系统设置</button>
+      <nav class="nav-tabs" role="tablist" aria-label="主导航">
+        <button class="nav-tab active" data-tab="search" type="button" role="tab" aria-selected="true">
+          <span class="nav-idx">01</span>客户搜索
+        </button>
+        <button class="nav-tab" data-tab="leads" type="button" role="tab">
+          <span class="nav-idx">02</span>客户库<span id="navLeadsCount" class="pill-count">0</span>
+        </button>
+        <button class="nav-tab" data-tab="settings" type="button" role="tab">
+          <span class="nav-idx">03</span>系统设置
+        </button>
       </nav>
 
       <div class="topbar-status">
         <button id="configWarningBtn" class="warning-badge hidden" type="button">
           ⚠ 未配置 Serper Key
         </button>
-        <div class="mini-stats">
-          <span>含邮箱 <strong id="statWithEmail">0</strong></span>
-          <span>星标 <strong id="statStarred">0</strong></span>
-        </div>
+        <span class="topbar-mark">Local · SQLite</span>
       </div>
     </div>
   </header>
@@ -41,11 +46,39 @@
 
     <!-- ==================== TAB 1: SEARCH AGENT ==================== -->
     <section id="tab-search" class="tab-panel active">
+      <div class="masthead">
+        <div class="masthead-top">
+          <span class="kicker"><span class="accent-dot"></span>Discovery / Vol. 01</span>
+          <span class="kicker">Serper × LLM Agent</span>
+        </div>
+        <div class="masthead-grid">
+          <h1 class="display">Find the buyers<br />others <em>overlook</em>.</h1>
+          <div class="masthead-side">
+            <p class="lede">
+              输入目标行业与国家，Agent 自动检索潜在客户官网、提取公开联系方式，并结构化沉淀为可筛选、可导出的本地客户库。
+            </p>
+            <div class="stat-rail">
+              <div class="stat">
+                <span class="stat-label">Leads with email</span>
+                <span class="stat-value" id="statWithEmail">0</span>
+              </div>
+              <div class="stat">
+                <span class="stat-label">Starred</span>
+                <span class="stat-value" id="statStarred">0</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="grid-search">
         <div class="card">
           <div class="card-header">
-            <h2>发起 B2B 客户搜索</h2>
-            <span class="hint-text">输入目标行业与国家，Agent 自动检索官网与联系方式</span>
+            <div>
+              <span class="panel-index">01 — Brief</span>
+              <h2>发起 B2B 客户搜索</h2>
+              <span class="hint-text">输入目标行业与国家，Agent 自动检索官网与联系方式</span>
+            </div>
           </div>
 
           <form id="searchForm" class="form-grid">
@@ -104,7 +137,11 @@
 
         <div class="card">
           <div class="card-header">
-            <h2>最近搜索任务</h2>
+            <div>
+              <span class="panel-index">02 — History</span>
+              <h2>最近搜索任务</h2>
+              <span class="hint-text">点击历史任务查看执行过程与线索</span>
+            </div>
             <button id="btnRefreshTasks" class="btn btn-ghost btn-sm" type="button">刷新</button>
           </div>
           <div id="recentTasksList" class="task-list">
@@ -117,6 +154,7 @@
       <div id="activeTaskCard" class="card hidden">
         <div class="card-header">
           <div>
+            <span class="panel-index">03 — Runtime</span>
             <h2 id="taskTitle">任务执行详情</h2>
             <div id="taskMeta" class="hint-text"></div>
           </div>
@@ -173,18 +211,19 @@
 
     <!-- ==================== TAB 2: LEADS CRM ==================== -->
     <section id="tab-leads" class="tab-panel">
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h2>潜在客户数据库</h2>
-            <span class="hint-text">已自动按域名去重入库，支持筛选、编辑、星标及导出（不含自动发信）</span>
-          </div>
+      <div class="page-head">
+        <span class="kicker"><span class="accent-dot"></span>Archive / Records</span>
+        <div class="page-head-row">
+          <h1 class="page-title">客户档案</h1>
           <div class="toolbar-actions">
             <button id="btnExportCsv" class="btn btn-secondary btn-sm" type="button">导出 CSV</button>
             <button id="btnExportJson" class="btn btn-ghost btn-sm" type="button">导出 JSON</button>
           </div>
         </div>
+        <p class="lede">已自动按域名去重入库，支持筛选、编辑、星标及导出（不含自动发信）。</p>
+      </div>
 
+      <div class="card">
         <div class="filter-bar">
           <input id="filterQ" type="text" placeholder="搜索公司名 / 域名 / 邮箱 / 联系人..." />
           <input id="filterCountry" type="text" placeholder="按国家筛选" />
@@ -226,11 +265,20 @@
 
     <!-- ==================== TAB 3: SETTINGS ==================== -->
     <section id="tab-settings" class="tab-panel">
+      <div class="page-head">
+        <span class="kicker"><span class="accent-dot"></span>Configuration / Local</span>
+        <div class="page-head-row">
+          <h1 class="page-title">系统设置</h1>
+        </div>
+        <p class="lede">所有配置持久化保存在本地 SQLite 数据库，无需手动编辑 .env。</p>
+      </div>
+
       <form id="settingsForm" class="settings-layout">
         <!-- Search Engine Settings -->
         <div class="card">
           <div class="card-header">
             <div>
+              <span class="panel-index">01 — Search Engine</span>
               <h2>搜索引擎配置</h2>
               <span class="hint-text">当前主搜索引擎为 Serper（Google Search API），架构预留可扩展接口</span>
             </div>
@@ -276,6 +324,7 @@
         <div class="card">
           <div class="card-header">
             <div>
+              <span class="panel-index">02 — Model</span>
               <h2>LLM 模型配置（OpenAI 兼容接口）</h2>
               <span class="hint-text">支持 OpenAI、DeepSeek、通义千问、Gemini、OpenRouter、Ollama 或自定义接口</span>
             </div>
@@ -328,6 +377,7 @@
         <div class="card">
           <div class="card-header">
             <div>
+              <span class="panel-index">03 — Agent</span>
               <h2>Agent 抓取与执行参数</h2>
               <span class="hint-text">所有配置持久化保存在本地 SQLite 数据库，无需手动编辑 .env</span>
             </div>
@@ -365,13 +415,21 @@
     </section>
   </main>
 
+  <footer class="site-footer">
+    <span>TradeScout — B2B Lead Intelligence</span>
+    <span>Local-first · SQLite · No cloud sync</span>
+  </footer>
+
   <!-- Edit Lead Modal -->
   <div id="editModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-backdrop"></div>
     <div class="modal-card">
       <div class="modal-header">
-        <h3>编辑客户资料</h3>
-        <button id="btnCloseModal" class="btn btn-ghost btn-sm" type="button">✕</button>
+        <div>
+          <span class="panel-index">Record — Edit</span>
+          <h3>编辑客户资料</h3>
+        </div>
+        <button id="btnCloseModal" class="btn btn-ghost btn-sm" type="button" aria-label="关闭">✕</button>
       </div>
       <form id="editLeadForm" class="form-grid">
         <input id="editLeadId" type="hidden" />
@@ -430,10 +488,11 @@
     <div class="modal-card">
       <div class="modal-header">
         <div>
-          <h3>快捷发送邮件（Mailto）</h3>
+          <span class="panel-index">Outreach — Mailto</span>
+          <h3>快捷发送邮件</h3>
           <span class="hint-text">仅调用系统默认邮件客户端并预填草稿，不会自动发送邮件</span>
         </div>
-        <button id="btnCloseComposeModal" class="btn btn-ghost btn-sm" type="button">✕</button>
+        <button id="btnCloseComposeModal" class="btn btn-ghost btn-sm" type="button" aria-label="关闭">✕</button>
       </div>
       <div class="form-grid">
         <div class="form-group full-row">
