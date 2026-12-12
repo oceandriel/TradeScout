@@ -88,8 +88,26 @@ class LLMClient:
 
         try:
             data = resp.json()
-            content = data["choices"][0]["message"]["content"]
-            return str(content or "").strip()
+            choice = data["choices"][0]
+            message = choice["message"]
+            content = message.get("content")
+            if isinstance(content, list):
+                content = "".join(
+                    str(part.get("text") or "")
+                    for part in content
+                    if isinstance(part, dict)
+                )
+            content = str(content or "").strip()
+            if not content:
+                # 部分推理模型会把内容放在 reasoning_content 中
+                content = str(message.get("reasoning_content") or "").strip()
+            if not content:
+                if choice.get("finish_reason") == "length":
+                    raise LLMError("LLM 输出被截断（max_tokens 不足），请重试。")
+                raise LLMError("LLM 返回内容为空。")
+            return content
+        except LLMError:
+            raise
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise LLMError(f"无法解析 LLM 响应结构: {exc}") from exc
 
@@ -102,7 +120,19 @@ class LLMClient:
     ) -> Any:
         """Call chat() and parse JSON object/array from response (stripping markdown fences)."""
         raw = self.chat(messages, temperature=temperature, max_tokens=max_tokens)
-        return parse_json_response(raw)
+        try:
+            return parse_json_response(raw)
+        except LLMError:
+            # 模型偶尔夹带解释文字，追加一次更严格的指令后重试
+            retry_messages = list(messages) + [
+                {"role": "assistant", "content": raw[:1500]},
+                {
+                    "role": "user",
+                    "content": "上一条回复不是合法 JSON。请只输出合法 JSON，不要解释、不要 Markdown 代码块。",
+                },
+            ]
+            retry_raw = self.chat(retry_messages, temperature=0.0, max_tokens=max_tokens)
+            return parse_json_response(retry_raw)
 
     def test_connection(self) -> tuple[bool, str]:
         try:
@@ -116,23 +146,85 @@ class LLMClient:
             return False, str(exc)
 
 
-def parse_json_response(raw: str) -> Any:
-    """Extract JSON object or array even if wrapped in ```json markdown blocks."""
-    cleaned = (raw or "").strip()
-    fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)```", cleaned, re.IGNORECASE)
-    if fence_match:
-        cleaned = fence_match.group(1).strip()
+_MISS = object()
+_TRAILING_COMMA_RE = re.compile(r",\s*([}\]])")
 
-    try:
-        return json.loads(cleaned)
-    except json.JSONDecodeError:
-        # Try finding the outermost JSON array or object
-        for open_ch, close_ch in (("[", "]"), ("{", "}")):
-            start = cleaned.find(open_ch)
-            end = cleaned.rfind(close_ch)
-            if start != -1 and end > start:
-                try:
-                    return json.loads(cleaned[start : end + 1])
-                except json.JSONDecodeError:
-                    pass
-        raise LLMError("LLM 未返回有效 JSON 格式。")
+
+def _loads_json_block(text: str) -> Any:
+    """Try loading a JSON object/array, tolerating trailing commas."""
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return _MISS
+    for candidate in (cleaned, _TRAILING_COMMA_RE.sub(r"\1", cleaned)):
+        try:
+            value = json.loads(candidate)
+        except (json.JSONDecodeError, TypeError, ValueError):
+            continue
+        if isinstance(value, (dict, list)):
+            return value
+    return _MISS
+
+
+def _extract_balanced_json(text: str, start: int) -> str | None:
+    """Return the balanced JSON segment starting at text[start], or None."""
+    stack: list[str] = []
+    in_string = False
+    escaped = False
+    for index in range(start, len(text)):
+        char = text[index]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char in "{[":
+            stack.append(char)
+        elif char in "}]":
+            if not stack:
+                return None
+            opening = stack.pop()
+            if (opening == "{" and char != "}") or (opening == "[" and char != "]"):
+                return None
+            if not stack:
+                return text[start : index + 1]
+    return None
+
+
+def parse_json_response(raw: str) -> Any:
+    """Extract a JSON object/array from model output.
+
+    Handles markdown code fences, leading/trailing explanations, trailing commas,
+    and reasoning text before the JSON payload.
+    """
+    cleaned = (raw or "").strip()
+    if not cleaned:
+        raise LLMError("LLM 返回为空，未生成有效 JSON。")
+
+    blocks = [
+        match.group(1).strip()
+        for match in re.finditer(r"```(?:json|JSON)?\s*([\s\S]*?)```", cleaned)
+    ]
+    blocks.append(cleaned)
+
+    for block in blocks:
+        value = _loads_json_block(block)
+        if value is not _MISS:
+            return value
+
+    for block in blocks:
+        for index, char in enumerate(block):
+            if char not in "{[":
+                continue
+            segment = _extract_balanced_json(block, index)
+            if not segment:
+                continue
+            value = _loads_json_block(segment)
+            if value is not _MISS:
+                return value
+
+    raise LLMError("LLM 未返回有效 JSON 格式。")

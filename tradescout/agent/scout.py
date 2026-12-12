@@ -340,15 +340,16 @@ class TradeScoutAgent:
             "(importers, distributors, wholesalers, OEM buyers, or local industry players) "
             "in the target country and industry, prioritizing queries that surface official company websites "
             "and contact pages rather than social media or marketplaces.\n"
-            'Return ONLY a JSON object like: {"queries": ["query 1", "query 2"]}.'
+            "Do not explain your reasoning or use markdown code fences.\n"
+            'Return ONLY a compact JSON object like: {"queries": ["query 1", "query 2"]}.'
         )
         data = llm.chat_json(
             [
-                {"role": "system", "content": "Output valid JSON only."},
+                {"role": "system", "content": "Output valid JSON only, without markdown or explanations."},
                 {"role": "user", "content": prompt},
             ],
             temperature=0.3,
-            max_tokens=500,
+            max_tokens=1500,
         )
         raw_queries = data.get("queries") if isinstance(data, dict) else data
         if not isinstance(raw_queries, list):
@@ -506,17 +507,21 @@ class TradeScoutAgent:
             "- email: Best business email if found, otherwise ''\n"
             "- source_url: Exact URL where this lead was discovered\n"
             "- notes: 1 concise Chinese sentence describing their business relevance\n\n"
+            "Do not explain your reasoning or use markdown code fences.\n"
             'Return ONLY JSON: {"leads": [ ... ]}\n\n'
             + "\n\n".join(candidate_blocks)
         )
 
         data = llm_client.chat_json(
             [
-                {"role": "system", "content": "You are a precise B2B data extraction agent. Output JSON only."},
+                {
+                    "role": "system",
+                    "content": "You are a precise B2B data extraction agent. Output valid JSON only, without markdown or explanations.",
+                },
                 {"role": "user", "content": user_prompt},
             ],
             temperature=0.1,
-            max_tokens=1800,
+            max_tokens=3000,
         )
         raw_leads = data.get("leads") if isinstance(data, dict) else data
         if not isinstance(raw_leads, list):
