@@ -731,6 +731,22 @@
           openQuickTagEditor(group, targetId, defaults);
           return;
         }
+        if (targetId === "inputKeywords") {
+          const tag = chip.dataset.value;
+          const values = targetInput.value
+            .split(/[,，]/)
+            .map((value) => value.trim())
+            .filter(Boolean);
+          const index = values.findIndex((value) => value.toLowerCase() === tag.toLowerCase());
+          if (index >= 0) {
+            values.splice(index, 1);
+          } else {
+            values.push(tag);
+          }
+          targetInput.value = values.join(", ");
+          targetInput.focus();
+          return;
+        }
         targetInput.value = chip.dataset.value;
         targetInput.focus();
       });
