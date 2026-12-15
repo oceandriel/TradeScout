@@ -366,7 +366,6 @@
           <td>${renderWebsiteLink(lead.website)}</td>
           <td>${escapeHtml(lead.country)}</td>
           <td>${escapeHtml(lead.industry)}</td>
-          <td>${escapeHtml(lead.contact_person || "-")}</td>
           <td>${renderEmailCell(lead)}</td>
           <td>${renderSourceCell(lead)}</td>
         </tr>`
@@ -424,7 +423,6 @@
           <td>${renderWebsiteLink(lead.website)}</td>
           <td>${escapeHtml(lead.country)}</td>
           <td>${escapeHtml(lead.industry)}</td>
-          <td>${escapeHtml(lead.contact_person || "-")}</td>
           <td>${renderEmailCell(lead)}</td>
           <td>${renderSourceCell(lead)}</td>
           <td>
@@ -548,7 +546,6 @@
       website: document.getElementById("editWebsite").value.trim(),
       country: document.getElementById("editCountry").value.trim(),
       industry: document.getElementById("editIndustry").value.trim(),
-      contact_person: document.getElementById("editContactPerson").value.trim(),
       email: document.getElementById("editEmail").value.trim(),
       status: document.getElementById("editStatus").value,
       notes: document.getElementById("editNotes").value.trim(),
@@ -573,7 +570,6 @@
     document.getElementById("editWebsite").value = lead.website || "";
     document.getElementById("editCountry").value = lead.country || "";
     document.getElementById("editIndustry").value = lead.industry || "";
-    document.getElementById("editContactPerson").value = lead.contact_person || "";
     document.getElementById("editEmail").value = lead.email || "";
     document.getElementById("editStatus").value = lead.status || "new";
     document.getElementById("editNotes").value = lead.notes || "";
@@ -661,6 +657,8 @@
 
       // Crawler / Agent settings
       document.getElementById("setCrawlWebsites").checked = Boolean(s.crawl_websites);
+      document.getElementById("setSearchCacheEnabled").checked = s.search_cache_enabled !== false;
+      document.getElementById("setSearchCacheTtl").value = s.search_cache_ttl_hours || 168;
       document.getElementById("setMaxSites").value = s.max_sites_to_crawl || 12;
       document.getElementById("setCrawlTimeout").value = s.crawl_timeout_seconds || 8;
       document.getElementById("setMaxQueries").value = s.max_queries_per_task || 3;
@@ -681,6 +679,8 @@
       llm_model: document.getElementById("setLlmModel").value.trim(),
       llm_temperature: Number(document.getElementById("setLlmTemp").value || 0.2),
       crawl_websites: document.getElementById("setCrawlWebsites").checked,
+      search_cache_enabled: document.getElementById("setSearchCacheEnabled").checked,
+      search_cache_ttl_hours: Number(document.getElementById("setSearchCacheTtl").value || 168),
       max_sites_to_crawl: Number(document.getElementById("setMaxSites").value || 12),
       crawl_timeout_seconds: Number(document.getElementById("setCrawlTimeout").value || 8),
       max_queries_per_task: Number(document.getElementById("setMaxQueries").value || 3),
@@ -815,7 +815,7 @@
     document.getElementById("btnCloseModal").addEventListener("click", closeEditModal);
     document.getElementById("btnCancelModal").addEventListener("click", closeEditModal);
     document.querySelector("#editModal .modal-backdrop").addEventListener("click", closeEditModal);
-    ["editEmail", "editCompanyName", "editContactPerson", "editIndustry", "editCountry", "editWebsite"].forEach((id) => {
+    ["editEmail", "editCompanyName", "editIndustry", "editCountry", "editWebsite"].forEach((id) => {
       document.getElementById(id).addEventListener("input", syncEditModalEmailActions);
     });
     document.getElementById("btnEditCompose").addEventListener("click", () => {
@@ -860,7 +860,6 @@
             website: document.getElementById("editWebsite").value.trim(),
             country: document.getElementById("editCountry").value.trim(),
             industry: document.getElementById("editIndustry").value.trim(),
-            contact_person: document.getElementById("editContactPerson").value.trim(),
             email: document.getElementById("editEmail").value.trim(),
             status: document.getElementById("editStatus").value,
             notes: document.getElementById("editNotes").value.trim(),

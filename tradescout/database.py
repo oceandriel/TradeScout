@@ -8,7 +8,7 @@ import sqlite3
 import threading
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -108,6 +108,19 @@ class Database:
                 CREATE INDEX IF NOT EXISTS idx_leads_task_id ON leads(task_id);
                 CREATE INDEX IF NOT EXISTS idx_leads_country ON leads(country);
                 CREATE INDEX IF NOT EXISTS idx_leads_industry ON leads(industry);
+
+                CREATE TABLE IF NOT EXISTS search_cache (
+                    cache_key TEXT PRIMARY KEY,
+                    provider TEXT NOT NULL,
+                    query TEXT NOT NULL,
+                    country TEXT NOT NULL DEFAULT '',
+                    language TEXT NOT NULL DEFAULT '',
+                    num_results INTEGER NOT NULL DEFAULT 0,
+                    results_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_search_cache_created ON search_cache(created_at);
                 """
             )
             # Ensure default settings exist without overwriting existing values
@@ -300,6 +313,65 @@ class Database:
         with self._connect() as conn:
             cursor = conn.execute("DELETE FROM search_tasks WHERE id = ?", (task_id,))
             return cursor.rowcount > 0
+
+    # ------------------------------------------------------------------
+    # Search result cache (avoids duplicate paid API calls)
+    # ------------------------------------------------------------------
+
+    def get_cached_search(self, cache_key: str, max_age_hours: float) -> list[dict[str, Any]] | None:
+        cutoff = (datetime.now(timezone.utc) - timedelta(hours=max_age_hours)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT results_json FROM search_cache WHERE cache_key = ? AND created_at >= ?",
+                (cache_key, cutoff),
+            ).fetchone()
+        if not row:
+            return None
+        try:
+            payload = json.loads(row["results_json"])
+        except (TypeError, ValueError):
+            return None
+        return payload if isinstance(payload, list) else None
+
+    def save_cached_search(
+        self,
+        *,
+        cache_key: str,
+        provider: str,
+        query: str,
+        country: str,
+        language: str,
+        num_results: int,
+        results: list[dict[str, Any]],
+    ) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO search_cache
+                    (cache_key, provider, query, country, language, num_results, results_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    cache_key,
+                    provider,
+                    query,
+                    country,
+                    language,
+                    int(num_results),
+                    json.dumps(results, ensure_ascii=False),
+                    utc_now_iso(),
+                ),
+            )
+
+    def clear_expired_search_cache(self, older_than_hours: float) -> int:
+        cutoff = (datetime.now(timezone.utc) - timedelta(hours=older_than_hours)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        with self._connect() as conn:
+            cursor = conn.execute("DELETE FROM search_cache WHERE created_at < ?", (cutoff,))
+            return cursor.rowcount
 
     @staticmethod
     def _task_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:

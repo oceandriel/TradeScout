@@ -28,6 +28,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "crawl_timeout_seconds": 8,
     "max_sites_to_crawl": 12,
     "max_queries_per_task": 3,
+    "search_cache_enabled": True,
+    "search_cache_ttl_hours": 168,
 }
 
 LLM_PRESETS: list[dict[str, str]] = [
