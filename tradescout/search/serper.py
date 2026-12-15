@@ -178,7 +178,7 @@ class SerperSearchProvider(SearchProvider):
 
         payload: dict[str, Any] = {
             "q": request.query,
-            "num": max(1, min(int(request.num_results), 20)),
+            "num": max(1, min(int(request.num_results), 100)),
             "page": max(1, int(request.page)),
             "hl": request.language or self.default_hl or "en",
         }

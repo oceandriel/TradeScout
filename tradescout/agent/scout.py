@@ -147,7 +147,7 @@ class TradeScoutAgent:
         )
         crawl_timeout = max(3, min(int(settings.get("crawl_timeout_seconds", 8)), 20))
         max_sites = max(1, min(int(settings.get("max_sites_to_crawl", 12)), 25))
-        per_query = max(3, min(int(settings.get("search_results_per_query", 10)), 20))
+        per_query = max(3, min(int(settings.get("search_results_per_query", 10)), 100))
         language = str(settings.get("serper_default_hl") or "en")
         cache_enabled = bool(settings.get("search_cache_enabled", True))
         try:
