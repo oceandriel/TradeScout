@@ -816,7 +816,9 @@ a.btn {
 
 .leads-table {
   width: 100%;
+  min-width: 1040px;
   border-collapse: collapse;
+  table-layout: fixed;
   font-size: 14px;
 }
 
@@ -826,6 +828,7 @@ a.btn {
   text-align: left;
   vertical-align: top;
   border-bottom: 1px solid var(--border);
+  word-break: break-word;
 }
 
 .leads-table th {
@@ -878,7 +881,6 @@ a.btn {
   flex-direction: column;
   align-items: flex-start;
   gap: 5px;
-  min-width: 150px;
 }
 
 .email-actions {
@@ -921,7 +923,7 @@ a.btn {
 }
 
 .col-actions {
-  width: 132px;
+  white-space: nowrap;
 }
 
 .row-actions {
