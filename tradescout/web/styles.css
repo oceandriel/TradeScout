@@ -924,6 +924,25 @@ a.btn {
   gap: 6px;
 }
 
+.trash-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  border: 1px solid #eccda6;
+  border-radius: 6px;
+  background: #fdf7ee;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+#trashCount {
+  margin-left: 6px;
+}
+
 .table-wrap {
   overflow-x: auto;
 }

@@ -221,12 +221,20 @@
       <div class="page-head">
         <div class="page-head-main">
           <h1 class="page-title">客户库</h1>
-          <p class="page-desc">已按域名去重入库，支持筛选、编辑、星标与导出，不含自动发信。</p>
+          <p class="page-desc">已按域名去重入库，支持筛选、编辑、星标与导出，删除的客户会先进入回收站。</p>
         </div>
         <div class="toolbar-actions">
+          <button id="btnTrashToggle" class="btn btn-secondary btn-sm" type="button">
+            <span id="trashBtnLabel">回收站</span><span id="trashCount" class="pill-count hidden">0</span>
+          </button>
           <button id="btnExportCsv" class="btn btn-secondary btn-sm" type="button">导出 CSV</button>
           <button id="btnExportJson" class="btn btn-ghost btn-sm" type="button">导出 JSON</button>
         </div>
+      </div>
+
+      <div id="trashNotice" class="trash-notice hidden">
+        <span>回收站中的客户已从客户库移除，可随时恢复；彻底删除后无法找回。</span>
+        <button id="btnEmptyTrash" class="btn btn-danger-ghost btn-sm" type="button">清空回收站</button>
       </div>
 
       <div class="card">
@@ -256,6 +264,8 @@
             <button id="btnBatchCopyEmail" class="btn btn-ghost btn-sm" type="button">复制邮箱</button>
             <button id="btnBatchExport" class="btn btn-ghost btn-sm" type="button">导出所选</button>
             <button id="btnBatchDelete" class="btn btn-danger-ghost btn-sm" type="button">删除所选</button>
+            <button id="btnBatchRestore" class="btn btn-secondary btn-sm hidden" type="button">恢复所选</button>
+            <button id="btnBatchPurge" class="btn btn-danger-ghost btn-sm hidden" type="button">彻底删除所选</button>
             <button id="btnBatchClear" class="btn btn-ghost btn-sm" type="button">清空选择</button>
           </div>
         </div>

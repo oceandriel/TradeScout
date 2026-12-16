@@ -101,6 +101,7 @@ class Database:
                     status TEXT NOT NULL DEFAULT 'new',
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
+                    deleted_at TEXT NOT NULL DEFAULT '',
                     FOREIGN KEY (task_id) REFERENCES search_tasks(id) ON DELETE SET NULL
                 );
 
@@ -130,6 +131,12 @@ class Database:
                     "INSERT OR IGNORE INTO settings (key, value_json, updated_at) VALUES (?, ?, ?)",
                     (key, json.dumps(default_val), now),
                 )
+
+            # 回收站：为旧库补充 deleted_at 字段（空字符串表示未删除）
+            lead_columns = {row["name"] for row in conn.execute("PRAGMA table_info(leads)").fetchall()}
+            if "deleted_at" not in lead_columns:
+                conn.execute("ALTER TABLE leads ADD COLUMN deleted_at TEXT NOT NULL DEFAULT ''")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_leads_deleted ON leads(deleted_at)")
 
     # ------------------------------------------------------------------
     # Settings
@@ -448,7 +455,8 @@ class Database:
                         source_url = ?,
                         source_provider = ?,
                         notes = ?,
-                        updated_at = ?
+                        updated_at = ?,
+                        deleted_at = ''
                     WHERE id = ?
                     """,
                     (
@@ -506,10 +514,11 @@ class Database:
         status: str = "",
         task_id: str = "",
         has_email: bool = False,
+        trash: bool = False,
         limit: int = 200,
         offset: int = 0,
     ) -> dict[str, Any]:
-        clauses: list[str] = []
+        clauses: list[str] = ["deleted_at != ''" if trash else "deleted_at = ''"]
         params: list[Any] = []
 
         if q:
@@ -582,20 +591,56 @@ class Database:
             row = conn.execute("SELECT * FROM leads WHERE id = ?", (lead_id,)).fetchone()
         return dict(row) if row else None
 
-    def delete_lead(self, lead_id: int) -> bool:
+    def delete_lead(self, lead_id: int, *, purge: bool = False) -> bool:
+        """Move a lead to the recycle bin, or permanently delete it when purge=True."""
         with self._connect() as conn:
-            cursor = conn.execute("DELETE FROM leads WHERE id = ?", (lead_id,))
-        return cursor.rowcount > 0
+            if purge:
+                cursor = conn.execute(
+                    "DELETE FROM leads WHERE id = ? AND deleted_at != ''",
+                    (lead_id,),
+                )
+            else:
+                now = utc_now_iso()
+                cursor = conn.execute(
+                    "UPDATE leads SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at = ''",
+                    (now, now, lead_id),
+                )
+            return cursor.rowcount > 0
+
+    def restore_lead(self, lead_id: int) -> dict[str, Any] | None:
+        """Restore a soft-deleted lead from the recycle bin."""
+        now = utc_now_iso()
+        with self._connect() as conn:
+            cursor = conn.execute(
+                "UPDATE leads SET deleted_at = '', updated_at = ? WHERE id = ? AND deleted_at != ''",
+                (now, lead_id),
+            )
+            if cursor.rowcount == 0:
+                return None
+            row = conn.execute("SELECT * FROM leads WHERE id = ?", (lead_id,)).fetchone()
+        return dict(row) if row else None
+
+    def purge_trashed_leads(self) -> int:
+        """Permanently delete every lead currently in the recycle bin."""
+        with self._connect() as conn:
+            cursor = conn.execute("DELETE FROM leads WHERE deleted_at != ''")
+            return cursor.rowcount
 
     def get_stats(self) -> dict[str, int]:
         with self._connect() as conn:
-            total_leads = conn.execute("SELECT COUNT(*) FROM leads").fetchone()[0]
-            with_email = conn.execute("SELECT COUNT(*) FROM leads WHERE email != ''").fetchone()[0]
-            starred = conn.execute("SELECT COUNT(*) FROM leads WHERE status = 'starred'").fetchone()[0]
+            total_leads = conn.execute("SELECT COUNT(*) FROM leads WHERE deleted_at = ''").fetchone()[0]
+            with_email = conn.execute(
+                "SELECT COUNT(*) FROM leads WHERE deleted_at = '' AND email != ''"
+            ).fetchone()[0]
+            starred = conn.execute(
+                "SELECT COUNT(*) FROM leads WHERE deleted_at = '' AND status = 'starred'"
+            ).fetchone()[0]
+            trashed = conn.execute("SELECT COUNT(*) FROM leads WHERE deleted_at != ''").fetchone()[0]
             total_tasks = conn.execute("SELECT COUNT(*) FROM search_tasks").fetchone()[0]
         return {
             "total_leads": int(total_leads),
             "with_email": int(with_email),
             "starred": int(starred),
+            "trashed": int(trashed),
             "total_tasks": int(total_tasks),
         }

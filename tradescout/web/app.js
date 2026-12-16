@@ -10,6 +10,7 @@
     clearSerperKey: false,
     clearLlmKey: false,
     leadsCache: [],
+    leadsView: "active", // active=客户库，trash=回收站
     leadsSelection: new Set(), // 客户库勾选的客户 ID（字符串形式）
     composeLead: null,
   };
@@ -337,6 +338,9 @@
       document.getElementById("navLeadsCount").textContent = stats.total_leads;
       document.getElementById("statWithEmail").textContent = stats.with_email;
       document.getElementById("statStarred").textContent = stats.starred;
+      const trashCount = document.getElementById("trashCount");
+      trashCount.textContent = stats.trashed ?? 0;
+      trashCount.classList.toggle("hidden", !stats.trashed);
     } catch {
       // ignore transient error
     }
@@ -513,6 +517,7 @@
     const status = document.getElementById("filterStatus").value;
     const hasEmail = document.getElementById("filterHasEmail").checked;
 
+    if (state.leadsView === "trash") params.set("trash", "true");
     if (q) params.set("q", q);
     if (country) params.set("country", country);
     if (industry) params.set("industry", industry);
@@ -547,9 +552,24 @@
     }
     emptyEl.classList.add("hidden");
 
+    const trashMode = state.leadsView === "trash";
     tbody.innerHTML = items
-      .map(
-        (lead) => `
+      .map((lead) => {
+        const deletedLine =
+          trashMode && lead.deleted_at
+            ? `<div class="note-sub">删除于 ${escapeHtml((lead.deleted_at || "").replace("T", " ").slice(0, 16))}</div>`
+            : "";
+        const actions = trashMode
+          ? `<div class="row-actions">
+              <button class="btn btn-ghost btn-sm" data-action="restore">恢复</button>
+              <button class="btn btn-danger-ghost" data-action="purge">彻底删除</button>
+            </div>`
+          : `<div class="row-actions">
+              <button class="star-btn ${lead.status === "starred" ? "starred" : ""}" title="星标/取消星标" data-action="star">★</button>
+              <button class="btn btn-ghost btn-sm" data-action="edit">编辑</button>
+              <button class="btn btn-danger-ghost" data-action="delete">删除</button>
+            </div>`;
+        return `
         <tr data-lead-id="${lead.id}">
           <td class="col-check">
             <input class="lead-check" type="checkbox" data-lead-id="${lead.id}" aria-label="选择该客户" />
@@ -557,21 +577,16 @@
           <td>
             <div class="company-cell">${escapeHtml(lead.company_name)}</div>
             ${lead.notes ? `<div class="note-sub">${escapeHtml(lead.notes)}</div>` : ""}
+            ${deletedLine}
           </td>
           <td>${renderWebsiteLink(lead.website)}</td>
           <td>${escapeHtml(lead.country)}</td>
           <td>${escapeHtml(lead.industry)}</td>
           <td>${renderEmailCell(lead)}</td>
           <td>${renderSourceCell(lead)}</td>
-          <td>
-            <div class="row-actions">
-              <button class="star-btn ${lead.status === "starred" ? "starred" : ""}" title="星标/取消星标" data-action="star">★</button>
-              <button class="btn btn-ghost btn-sm" data-action="edit">编辑</button>
-              <button class="btn btn-danger-ghost" data-action="delete">删除</button>
-            </div>
-          </td>
-        </tr>`
-      )
+          <td>${actions}</td>
+        </tr>`;
+      })
       .join("");
 
     bindEmailActions(tbody, items);
@@ -580,6 +595,11 @@
       const lead = items.find((x) => x.id === leadId);
       if (!lead) return;
 
+      if (trashMode) {
+        row.querySelector('[data-action="restore"]').addEventListener("click", () => restoreLead(lead));
+        row.querySelector('[data-action="purge"]').addEventListener("click", () => purgeLead(lead));
+        return;
+      }
       row.querySelector('[data-action="star"]').addEventListener("click", () => toggleStarLead(lead));
       row.querySelector('[data-action="edit"]').addEventListener("click", () => openEditModal(lead));
       row.querySelector('[data-action="delete"]').addEventListener("click", () => deleteLead(lead));
@@ -701,10 +721,11 @@
   }
 
   async function deleteLead(lead) {
-    if (!confirm(`确定删除客户「${lead.company_name}」吗？`)) return;
+    if (!confirm(`确定将客户「${lead.company_name}」移入回收站吗？可随时恢复。`)) return;
     try {
       await api(`/api/leads/${lead.id}`, { method: "DELETE" });
-      showToast("已删除客户记录");
+      showToast("已移入回收站");
+      state.leadsSelection.delete(String(lead.id));
       await loadLeads();
       await loadStats();
     } catch (err) {
@@ -736,16 +757,110 @@
   async function batchDeleteSelectedLeads() {
     const leads = getSelectedLeads();
     if (!leads.length) return;
-    if (!confirm(`确定删除选中的 ${leads.length} 条客户记录吗？`)) return;
+    if (!confirm(`确定将选中的 ${leads.length} 条客户移入回收站吗？可随时恢复。`)) return;
     try {
       await Promise.all(leads.map((lead) => api(`/api/leads/${lead.id}`, { method: "DELETE" })));
-      showToast(`已删除 ${leads.length} 条客户记录`);
+      showToast(`已将 ${leads.length} 条客户移入回收站`);
       state.leadsSelection.clear();
       await loadLeads();
       await loadStats();
     } catch (err) {
       showToast(err.message, true);
     }
+  }
+
+  async function restoreLead(lead) {
+    try {
+      await api(`/api/leads/${lead.id}/restore`, { method: "POST", body: "{}" });
+      showToast(`已恢复客户「${lead.company_name}」`);
+      state.leadsSelection.delete(String(lead.id));
+      await loadLeads();
+      await loadStats();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  async function purgeLead(lead) {
+    if (!confirm(`确定彻底删除客户「${lead.company_name}」吗？此操作不可恢复。`)) return;
+    try {
+      await api(`/api/leads/${lead.id}?purge=true`, { method: "DELETE" });
+      showToast("客户已彻底删除");
+      state.leadsSelection.delete(String(lead.id));
+      await loadLeads();
+      await loadStats();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  async function batchRestoreSelectedLeads() {
+    const leads = getSelectedLeads();
+    if (!leads.length) return;
+    try {
+      await Promise.all(
+        leads.map((lead) => api(`/api/leads/${lead.id}/restore`, { method: "POST", body: "{}" }))
+      );
+      showToast(`已恢复 ${leads.length} 位客户`);
+      state.leadsSelection.clear();
+      await loadLeads();
+      await loadStats();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  async function batchPurgeSelectedLeads() {
+    const leads = getSelectedLeads();
+    if (!leads.length) return;
+    if (!confirm(`确定彻底删除选中的 ${leads.length} 条客户记录吗？此操作不可恢复。`)) return;
+    try {
+      await Promise.all(leads.map((lead) => api(`/api/leads/${lead.id}?purge=true`, { method: "DELETE" })));
+      showToast(`已彻底删除 ${leads.length} 条客户记录`);
+      state.leadsSelection.clear();
+      await loadLeads();
+      await loadStats();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  async function emptyTrash() {
+    if (!state.leadsCache.length) {
+      showToast("回收站已经是空的", true);
+      return;
+    }
+    if (!confirm("确定彻底删除回收站中的全部客户记录吗？此操作不可恢复。")) return;
+    try {
+      const res = await api("/api/leads/trash/empty", { method: "POST", body: "{}" });
+      showToast(res.message || "回收站已清空");
+      state.leadsSelection.clear();
+      await loadLeads();
+      await loadStats();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  function setLeadsView(view) {
+    state.leadsView = view;
+    state.leadsSelection.clear();
+    const trashMode = view === "trash";
+
+    document.getElementById("trashBtnLabel").textContent = trashMode ? "返回客户库" : "回收站";
+    document.getElementById("trashNotice").classList.toggle("hidden", !trashMode);
+    document.getElementById("btnExportCsv").classList.toggle("hidden", trashMode);
+    document.getElementById("btnExportJson").classList.toggle("hidden", trashMode);
+
+    ["btnBatchStar", "btnBatchUnstar", "btnBatchCopyEmail", "btnBatchExport", "btnBatchDelete"].forEach((id) => {
+      document.getElementById(id).classList.toggle("hidden", trashMode);
+    });
+    ["btnBatchRestore", "btnBatchPurge"].forEach((id) => {
+      document.getElementById(id).classList.toggle("hidden", !trashMode);
+    });
+
+    document.getElementById("leadsEmpty").textContent = trashMode ? "回收站暂无客户" : "暂无符合条件的客户资料";
+    loadLeads();
   }
 
   function batchCopySelectedEmails() {
@@ -1118,10 +1233,18 @@
     document.getElementById("btnBatchCopyEmail").addEventListener("click", batchCopySelectedEmails);
     document.getElementById("btnBatchExport").addEventListener("click", batchExportSelectedLeads);
     document.getElementById("btnBatchDelete").addEventListener("click", batchDeleteSelectedLeads);
+    document.getElementById("btnBatchRestore").addEventListener("click", batchRestoreSelectedLeads);
+    document.getElementById("btnBatchPurge").addEventListener("click", batchPurgeSelectedLeads);
     document.getElementById("btnBatchClear").addEventListener("click", () => {
       state.leadsSelection.clear();
       updateLeadsSelectionUI();
     });
+
+    // 回收站
+    document.getElementById("btnTrashToggle").addEventListener("click", () => {
+      setLeadsView(state.leadsView === "trash" ? "active" : "trash");
+    });
+    document.getElementById("btnEmptyTrash").addEventListener("click", emptyTrash);
 
     const buildExportUrl = (fmt) => {
       const params = new URLSearchParams({ format: fmt });

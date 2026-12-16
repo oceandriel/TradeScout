@@ -183,6 +183,7 @@ class TradeScoutHandler(BaseHTTPRequestHandler):
                 status=self._qs_str(query, "status"),
                 task_id=self._qs_str(query, "task_id"),
                 has_email=self._qs_str(query, "has_email").lower() in ("1", "true", "yes"),
+                trash=self._qs_str(query, "trash").lower() in ("1", "true", "yes"),
                 limit=self._qs_int(query, "limit", 200, 1, 1000),
                 offset=self._qs_int(query, "offset", 0, 0, 100000),
             )
@@ -199,6 +200,23 @@ class TradeScoutHandler(BaseHTTPRequestHandler):
             body = self._read_json_body()
         except ValueError as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        if path == "/api/leads/trash/empty":
+            purged = self.app.db.purge_trashed_leads()
+            self._send_json(HTTPStatus.OK, {"message": f"已彻底删除 {purged} 条客户记录", "purged": purged})
+            return
+
+        if path.startswith("/api/leads/") and path.endswith("/restore"):
+            lead_id = self._parse_lead_id(path[len("/api/leads/") : -len("/restore")])
+            if lead_id is None:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "无效的客户 ID"})
+                return
+            lead = self.app.db.restore_lead(lead_id)
+            if not lead:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "回收站中未找到该客户记录"})
+                return
+            self._send_json(HTTPStatus.OK, {"message": "客户已恢复", "lead": lead})
             return
 
         if path == "/api/tasks":
@@ -308,6 +326,7 @@ class TradeScoutHandler(BaseHTTPRequestHandler):
     def do_DELETE(self) -> None:
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
+        query = parse_qs(parsed.query)
 
         if path.startswith("/api/tasks/"):
             task_id = path[len("/api/tasks/") :].strip("/")
@@ -326,11 +345,13 @@ class TradeScoutHandler(BaseHTTPRequestHandler):
             if lead_id is None:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": "无效的客户 ID"})
                 return
-            deleted = self.app.db.delete_lead(lead_id)
+            purge = self._qs_str(query, "purge").lower() in ("1", "true", "yes")
+            deleted = self.app.db.delete_lead(lead_id, purge=purge)
             if not deleted:
-                self._send_json(HTTPStatus.NOT_FOUND, {"error": "未找到该客户记录"})
+                message = "回收站中未找到该客户记录" if purge else "未找到该客户记录（可能已移入回收站）"
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": message})
                 return
-            self._send_json(HTTPStatus.OK, {"deleted": True, "id": lead_id})
+            self._send_json(HTTPStatus.OK, {"deleted": True, "purged": purge, "id": lead_id})
             return
 
         self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown endpoint: {path}"})
