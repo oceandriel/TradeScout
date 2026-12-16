@@ -248,19 +248,35 @@
           <button id="btnResetFilter" class="btn btn-ghost btn-sm" type="button">重置</button>
         </div>
 
+        <div id="leadsBatchBar" class="batch-bar hidden">
+          <span class="batch-count">已选 <strong id="leadsSelCount">0</strong> 项</span>
+          <div class="batch-actions">
+            <button id="btnBatchStar" class="btn btn-secondary btn-sm" type="button">星标</button>
+            <button id="btnBatchUnstar" class="btn btn-ghost btn-sm" type="button">取消星标</button>
+            <button id="btnBatchCopyEmail" class="btn btn-ghost btn-sm" type="button">复制邮箱</button>
+            <button id="btnBatchExport" class="btn btn-ghost btn-sm" type="button">导出所选</button>
+            <button id="btnBatchDelete" class="btn btn-danger-ghost btn-sm" type="button">删除所选</button>
+            <button id="btnBatchClear" class="btn btn-ghost btn-sm" type="button">清空选择</button>
+          </div>
+        </div>
+
         <div class="table-wrap">
           <table class="leads-table">
             <colgroup>
-              <col style="width: 20%" />
-              <col style="width: 15%" />
+              <col style="width: 5%" />
+              <col style="width: 19%" />
+              <col style="width: 14%" />
               <col style="width: 9%" />
-              <col style="width: 13%" />
-              <col style="width: 18%" />
+              <col style="width: 12%" />
+              <col style="width: 16%" />
               <col style="width: 12%" />
               <col style="width: 13%" />
             </colgroup>
             <thead>
               <tr>
+                <th class="col-check">
+                  <input id="leadsSelectAll" type="checkbox" title="全选当前列表" aria-label="全选当前列表" />
+                </th>
                 <th>公司名称</th>
                 <th>官网</th>
                 <th>国家</th>

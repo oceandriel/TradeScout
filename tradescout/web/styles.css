@@ -896,6 +896,34 @@ a.btn {
   padding: 0 2px;
 }
 
+.batch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin: 14px 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: #f7f7f2;
+}
+
+.batch-count {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.batch-count strong {
+  color: var(--text);
+}
+
+.batch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .table-wrap {
   overflow-x: auto;
 }
@@ -1010,6 +1038,25 @@ a.btn {
 
 .col-actions {
   white-space: nowrap;
+}
+
+.leads-table th.col-check,
+.leads-table td.col-check {
+  padding-right: 0;
+  text-align: center;
+}
+
+.leads-table th.col-check {
+  line-height: 1;
+}
+
+.leads-table .lead-check,
+.leads-table #leadsSelectAll {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--text);
+  cursor: pointer;
 }
 
 .row-actions {

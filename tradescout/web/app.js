@@ -10,6 +10,7 @@
     clearSerperKey: false,
     clearLlmKey: false,
     leadsCache: [],
+    leadsSelection: new Set(), // 客户库勾选的客户 ID（字符串形式）
     composeLead: null,
   };
 
@@ -533,9 +534,15 @@
   function renderLeadsTable(items) {
     const tbody = document.getElementById("leadsTableBody");
     const emptyEl = document.getElementById("leadsEmpty");
+
+    // 仅保留当前列表仍存在的勾选项
+    const visibleIds = new Set(items.map((lead) => String(lead.id)));
+    state.leadsSelection = new Set([...state.leadsSelection].filter((id) => visibleIds.has(id)));
+
     if (!items.length) {
       tbody.innerHTML = "";
       emptyEl.classList.remove("hidden");
+      updateLeadsSelectionUI();
       return;
     }
     emptyEl.classList.add("hidden");
@@ -544,6 +551,9 @@
       .map(
         (lead) => `
         <tr data-lead-id="${lead.id}">
+          <td class="col-check">
+            <input class="lead-check" type="checkbox" data-lead-id="${lead.id}" aria-label="选择该客户" />
+          </td>
           <td>
             <div class="company-cell">${escapeHtml(lead.company_name)}</div>
             ${lead.notes ? `<div class="note-sub">${escapeHtml(lead.notes)}</div>` : ""}
@@ -573,6 +583,41 @@
       row.querySelector('[data-action="star"]').addEventListener("click", () => toggleStarLead(lead));
       row.querySelector('[data-action="edit"]').addEventListener("click", () => openEditModal(lead));
       row.querySelector('[data-action="delete"]').addEventListener("click", () => deleteLead(lead));
+    });
+
+    tbody.onchange = (event) => {
+      const checkbox = event.target.closest(".lead-check");
+      if (!checkbox) return;
+      const leadId = String(checkbox.dataset.leadId);
+      if (checkbox.checked) {
+        state.leadsSelection.add(leadId);
+      } else {
+        state.leadsSelection.delete(leadId);
+      }
+      updateLeadsSelectionUI();
+    };
+
+    updateLeadsSelectionUI();
+  }
+
+  function getSelectedLeads() {
+    return state.leadsCache.filter((lead) => state.leadsSelection.has(String(lead.id)));
+  }
+
+  function updateLeadsSelectionUI() {
+    const items = state.leadsCache;
+    const selectedCount = items.filter((lead) => state.leadsSelection.has(String(lead.id))).length;
+
+    document.getElementById("leadsSelCount").textContent = selectedCount;
+    document.getElementById("leadsBatchBar").classList.toggle("hidden", selectedCount === 0);
+
+    const selectAll = document.getElementById("leadsSelectAll");
+    selectAll.disabled = !items.length;
+    selectAll.checked = items.length > 0 && selectedCount === items.length;
+    selectAll.indeterminate = selectedCount > 0 && selectedCount < items.length;
+
+    document.querySelectorAll("#leadsTableBody .lead-check").forEach((checkbox) => {
+      checkbox.checked = state.leadsSelection.has(String(checkbox.dataset.leadId));
     });
   }
 
@@ -665,6 +710,93 @@
     } catch (err) {
       showToast(err.message, true);
     }
+  }
+
+  async function batchUpdateSelectedStatus(status) {
+    const leads = getSelectedLeads();
+    if (!leads.length) return;
+    try {
+      await Promise.all(
+        leads.map((lead) =>
+          api(`/api/leads/${lead.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status }),
+          })
+        )
+      );
+      showToast(status === "starred" ? `已星标 ${leads.length} 位客户` : `已取消星标 ${leads.length} 位客户`);
+      state.leadsSelection.clear();
+      await loadLeads();
+      await loadStats();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  async function batchDeleteSelectedLeads() {
+    const leads = getSelectedLeads();
+    if (!leads.length) return;
+    if (!confirm(`确定删除选中的 ${leads.length} 条客户记录吗？`)) return;
+    try {
+      await Promise.all(leads.map((lead) => api(`/api/leads/${lead.id}`, { method: "DELETE" })));
+      showToast(`已删除 ${leads.length} 条客户记录`);
+      state.leadsSelection.clear();
+      await loadLeads();
+      await loadStats();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  function batchCopySelectedEmails() {
+    const emails = getSelectedLeads()
+      .map((lead) => String(lead.email || "").trim())
+      .filter((email) => isValidEmail(email));
+    if (!emails.length) {
+      showToast("所选客户暂无可用的有效邮箱", true);
+      return;
+    }
+    copyText(emails.join("\n"), `已复制 ${emails.length} 个邮箱`);
+  }
+
+  function csvCell(value) {
+    const text = value === null || value === undefined ? "" : String(value);
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  }
+
+  function downloadFile(filename, content, mime) {
+    const url = URL.createObjectURL(new Blob([content], { type: mime }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function batchExportSelectedLeads() {
+    const leads = getSelectedLeads();
+    if (!leads.length) return;
+    const header = ["ID", "公司名称", "官网", "国家", "行业", "联系人", "邮箱", "信息来源URL", "搜索引擎", "备注", "状态", "创建时间"];
+    const rows = leads.map((lead) => [
+      lead.id,
+      lead.company_name,
+      lead.website,
+      lead.country,
+      lead.industry,
+      lead.contact_person,
+      lead.email,
+      lead.source_url,
+      lead.source_provider,
+      lead.notes,
+      lead.status,
+      lead.created_at,
+    ]);
+    const csv = [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+    // UTF-8 BOM 保证 Excel 正确显示中文
+    downloadFile("tradescout-leads-selected.csv", `\ufeff${csv}`, "text/csv;charset=utf-8");
+    showToast(`已导出 ${leads.length} 条客户记录`);
   }
 
   function collectEditModalLeadSnapshot() {
@@ -970,6 +1102,25 @@
       document.getElementById("filterStatus").value = "";
       document.getElementById("filterHasEmail").checked = false;
       loadLeads();
+    });
+
+    // 客户库全选与批量操作
+    document.getElementById("leadsSelectAll").addEventListener("change", (event) => {
+      if (event.target.checked) {
+        state.leadsCache.forEach((lead) => state.leadsSelection.add(String(lead.id)));
+      } else {
+        state.leadsSelection.clear();
+      }
+      updateLeadsSelectionUI();
+    });
+    document.getElementById("btnBatchStar").addEventListener("click", () => batchUpdateSelectedStatus("starred"));
+    document.getElementById("btnBatchUnstar").addEventListener("click", () => batchUpdateSelectedStatus("new"));
+    document.getElementById("btnBatchCopyEmail").addEventListener("click", batchCopySelectedEmails);
+    document.getElementById("btnBatchExport").addEventListener("click", batchExportSelectedLeads);
+    document.getElementById("btnBatchDelete").addEventListener("click", batchDeleteSelectedLeads);
+    document.getElementById("btnBatchClear").addEventListener("click", () => {
+      state.leadsSelection.clear();
+      updateLeadsSelectionUI();
     });
 
     const buildExportUrl = (fmt) => {
