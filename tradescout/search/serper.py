@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import requests
@@ -119,6 +120,33 @@ def resolve_country_gl(country: str) -> str:
     return ""
 
 
+# Advanced Google operators (site:, inurl:, filetype: ...) that Serper's free plan
+# rejects with HTTP 400 "Query pattern not allowed for free accounts".
+_ADVANCED_OPERATOR_PATTERN = re.compile(
+    r"-?\b(?:site|inurl|allinurl|intitle|allintitle|filetype|ext|cache|related|source|before|after|daterange)"
+    r"\s*:\s*(?:\"[^\"]*\"|\S+)",
+    re.IGNORECASE,
+)
+
+
+def sanitize_query(query: str) -> str:
+    """Strip advanced Google search operators so free Serper accounts can run the query."""
+    cleaned = _ADVANCED_OPERATOR_PATTERN.sub(" ", query or "")
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    cleaned = re.sub(r"^(?:[-+]\s*)+", "", cleaned).strip()
+    return cleaned
+
+
+def _is_query_pattern_error(resp: requests.Response) -> bool:
+    """Detect Serper's free-plan rejection of advanced query operators."""
+    if resp.status_code != 400:
+        return False
+    try:
+        return "query pattern" in (resp.text or "").lower()
+    except Exception:
+        return False
+
+
 class SerperSearchProvider(SearchProvider):
     """Google Search backed by Serper.dev REST API."""
 
@@ -191,15 +219,24 @@ class SerperSearchProvider(SearchProvider):
             "Content-Type": "application/json",
         }
 
-        try:
-            resp = requests.post(
-                self.endpoint,
-                headers=headers,
-                json=payload,
-                timeout=self.timeout,
-            )
-        except requests.RequestException as exc:
-            raise SearchProviderError(f"Serper 网络请求失败: {exc}") from exc
+        def post(payload_body: dict[str, Any]) -> requests.Response:
+            try:
+                return requests.post(
+                    self.endpoint,
+                    headers=headers,
+                    json=payload_body,
+                    timeout=self.timeout,
+                )
+            except requests.RequestException as exc:
+                raise SearchProviderError(f"Serper 网络请求失败: {exc}") from exc
+
+        resp = post(payload)
+        if _is_query_pattern_error(resp):
+            # Free Serper accounts reject advanced operators; retry once without them.
+            sanitized = sanitize_query(payload["q"])
+            if sanitized and sanitized != payload["q"].strip():
+                payload["q"] = sanitized
+                resp = post(payload)
 
         if resp.status_code in (401, 403):
             raise SearchProviderError("Serper API Key 无效或无权限，请检查「系统设置」中的密钥。")
@@ -207,6 +244,11 @@ class SerperSearchProvider(SearchProvider):
             raise SearchProviderError("Serper API 请求频率或额度超限 (HTTP 429)，请稍后重试或检查配额。")
         if resp.status_code >= 400:
             detail = resp.text[:200]
+            if _is_query_pattern_error(resp):
+                raise SearchProviderError(
+                    "Serper 免费账号不允许使用高级搜索语法（如 site:、inurl:、filetype:），"
+                    f"当前查询移除这些语法后仍被拒绝，请更换行业词/关键词，或升级 Serper 套餐。原始响应: {detail}"
+                )
             raise SearchProviderError(f"Serper API 返回错误 (HTTP {resp.status_code}): {detail}")
 
         try:

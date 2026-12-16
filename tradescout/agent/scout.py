@@ -456,7 +456,7 @@ class TradeScoutAgent:
         templates = [
             f'"{industry}" "{country}" distributor OR importer OR wholesaler{kw}',
             f'"{industry}" "{country}" supplier company contact email{kw}',
-            f'{industry} {country} B2B buyer dealer{kw} -site:linkedin.com -site:alibaba.com',
+            f'{industry} {country} B2B buyer dealer importer{kw}',
             f'{industry} {country} "contact us" "@"{kw}',
             f'{industry} companies in {country}{kw}',
         ]
@@ -479,6 +479,8 @@ class TradeScoutAgent:
             "(importers, distributors, wholesalers, OEM buyers, or local industry players) "
             "in the target country and industry, prioritizing queries that surface official company websites "
             "and contact pages rather than social media or marketplaces.\n"
+            "Do not use Google advanced search operators such as site:, inurl:, intitle: or filetype:, "
+            "because the search API free plan rejects them.\n"
             "Do not explain your reasoning or use markdown code fences.\n"
             'Return ONLY a compact JSON object like: {"queries": ["query 1", "query 2"]}.'
         )
