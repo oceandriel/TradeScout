@@ -409,6 +409,11 @@ textarea {
   margin-top: 2px;
 }
 
+/* 标签容器不参与布局，仅用于把标签与「+ 自定义」按钮、编辑面板隔离开 */
+.chip-list {
+  display: contents;
+}
+
 .chip {
   padding: 4px 10px;
   border: 1px solid var(--border-strong);

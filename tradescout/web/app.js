@@ -4,6 +4,8 @@
   const state = {
     activeTaskId: null,
     pollTimer: null,
+    pollSeq: 0, // 轮询代次：切换/删除任务时递增，作废进行中的旧响应
+    leadsSeq: 0, // 客户库加载代次：防止过期响应覆盖最新结果
     llmPresets: [],
     clearSerperKey: false,
     clearLlmKey: false,
@@ -146,43 +148,87 @@
     }
   }
 
-  function renderQuickChips(group, tags) {
-    group.innerHTML =
-      tags
-        .map(
-          (tag) =>
-            `<button type="button" class="chip" data-value="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`
-        )
-        .join("") +
-      '<button type="button" class="chip chip-edit" data-action="edit-quick-tags" title="自定义快捷标签（保存在本机浏览器）">+ 自定义</button>';
+  function normalizeQuickTags(tags) {
+    const seen = new Set();
+    const result = [];
+    (tags || []).forEach((tag) => {
+      const value = String(tag || "").trim();
+      if (!value) return;
+      const key = value.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      result.push(value);
+    });
+    return result;
   }
 
-  function openQuickTagEditor(group, targetId, defaults) {
+  function parseQuickTags(text) {
+    return normalizeQuickTags(String(text || "").split(/[,，]/)).slice(0, 16);
+  }
+
+  // 自定义标签只做增量合并，不再覆盖默认标签
+  function mergeQuickTags(defaults, custom) {
+    return normalizeQuickTags([...(defaults || []), ...(custom || [])]);
+  }
+
+  function renderQuickChips(list, tags) {
+    list.innerHTML = tags
+      .map(
+        (tag) =>
+          `<button type="button" class="chip" data-value="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`
+      )
+      .join("");
+  }
+
+  function closeQuickEditors() {
+    document.querySelectorAll(".quick-editor").forEach((editor) => editor.remove());
+  }
+
+  // 快捷标签点击统一按多值追加/取消，避免覆盖输入框里已有的内容
+  function toggleQuickTag(input, tag) {
+    const values = input.value
+      .split(/[,，]/)
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const index = values.findIndex((value) => value.toLowerCase() === tag.toLowerCase());
+    if (index >= 0) {
+      values.splice(index, 1);
+    } else {
+      values.push(tag);
+    }
+    input.value = values.join(", ");
+    input.focus();
+  }
+
+  function openQuickTagEditor(group, targetId, defaults, renderChips) {
     if (group.querySelector(".quick-editor")) return;
-    const current = readQuickTags(targetId) || defaults;
+    closeQuickEditors(); // 同一时刻只允许一个编辑面板，避免多个面板互相覆盖标签状态
+
+    const defaultKeys = new Set(defaults.map((tag) => tag.toLowerCase()));
+    const customTags = (readQuickTags(targetId) || []).filter(
+      (tag) => !defaultKeys.has(tag.toLowerCase())
+    );
     const editor = document.createElement("div");
     editor.className = "quick-editor";
     editor.innerHTML = `
-      <input type="text" class="quick-editor-input" placeholder="用逗号分隔多个标签" />
+      <input type="text" class="quick-editor-input" placeholder="用逗号分隔，追加到默认标签之后" />
       <button type="button" class="btn btn-primary btn-sm" data-action="save">保存</button>
       <button type="button" class="btn btn-ghost btn-sm" data-action="reset">恢复默认</button>
       <button type="button" class="btn btn-ghost btn-sm" data-action="cancel">取消</button>
     `;
     const input = editor.querySelector(".quick-editor-input");
-    input.value = current.join(", ");
+    input.value = customTags.join(", ");
     group.appendChild(editor);
     input.focus();
     input.select();
 
     const save = () => {
-      const tags = input.value
-        .split(/[,，]/)
-        .map((tag) => tag.trim())
-        .filter(Boolean)
-        .filter((tag, index, list) => list.indexOf(tag) === index)
-        .slice(0, 16);
+      // 默认标签已单独渲染，自定义列表里不再重复保存它们
+      const tags = parseQuickTags(input.value).filter((tag) => !defaultKeys.has(tag.toLowerCase()));
       writeQuickTags(targetId, tags);
-      renderQuickChips(group, tags);
+      renderChips(tags);
+      editor.remove();
+      showToast("快捷标签已保存");
     };
 
     editor.addEventListener("click", (e) => {
@@ -191,7 +237,9 @@
         save();
       } else if (action === "reset") {
         removeQuickTags(targetId);
-        renderQuickChips(group, defaults);
+        renderChips([]);
+        editor.remove();
+        showToast("已恢复默认快捷标签");
       } else if (action === "cancel") {
         editor.remove();
       }
@@ -275,6 +323,7 @@
 
   async function selectTask(taskId) {
     state.activeTaskId = taskId;
+    state.pollSeq++; // 作废进行中的旧任务轮询响应
     document.querySelectorAll(".task-item").forEach((el) => {
       el.classList.toggle("active", el.dataset.taskId === taskId);
     });
@@ -288,6 +337,7 @@
       if (state.activeTaskId === taskId) {
         clearTimeout(state.pollTimer);
         state.activeTaskId = null;
+        state.pollSeq++; // 作废该任务进行中的轮询响应，防止卡片被过期数据重新打开
         document.getElementById("activeTaskCard").classList.add("hidden");
       }
       showToast("搜索任务已删除");
@@ -299,8 +349,11 @@
 
   async function pollTaskOnce(taskId) {
     if (!taskId) return;
+    const mySeq = state.pollSeq;
     try {
       const data = await api(`/api/tasks/${encodeURIComponent(taskId)}`);
+      // 已切换/删除任务：丢弃过期响应，避免覆盖当前视图或恢复错误任务的轮询
+      if (mySeq !== state.pollSeq || state.activeTaskId !== taskId) return;
       renderActiveTask(data.task, data.leads || []);
 
       if (data.task.status === "pending" || data.task.status === "running") {
@@ -312,6 +365,7 @@
         loadStats();
       }
     } catch (err) {
+      if (mySeq !== state.pollSeq || state.activeTaskId !== taskId) return;
       clearTimeout(state.pollTimer);
       showToast(err.message, true);
     }
@@ -351,7 +405,7 @@
     document.getElementById("taskLeadsCount").textContent = leads.length;
     const tbody = document.getElementById("taskLeadsBody");
     if (!leads.length) {
-      tbody.innerHTML = '<tr><td colspan="7" class="empty-state">暂无提取结果</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="6" class="empty-state">暂无提取结果</td></tr>';
       return;
     }
 
@@ -379,6 +433,7 @@
   // ------------------------------------------------------------------
 
   async function loadLeads() {
+    const mySeq = ++state.leadsSeq; // 仅最新一次加载允许渲染，防止过期响应覆盖
     const params = new URLSearchParams();
     const q = document.getElementById("filterQ").value.trim();
     const country = document.getElementById("filterCountry").value.trim();
@@ -394,10 +449,12 @@
 
     try {
       const data = await api(`/api/leads?${params.toString()}`);
+      if (mySeq !== state.leadsSeq) return; // 已有更新的加载请求，丢弃过期结果
       const items = data.items || [];
       state.leadsCache = items;
       renderLeadsTable(items);
     } catch (err) {
+      if (mySeq !== state.leadsSeq) return;
       showToast(err.message, true);
     }
   }
@@ -720,35 +777,33 @@
       const targetId = group.dataset.target;
       const targetInput = document.getElementById(targetId);
       if (!targetInput) return;
-      const defaults = Array.from(group.querySelectorAll(".chip")).map((chip) => chip.dataset.value);
-      const saved = readQuickTags(targetId);
-      renderQuickChips(group, saved !== null ? saved : defaults);
+
+      const defaults = normalizeQuickTags(
+        Array.from(group.querySelectorAll(".chip")).map((chip) => chip.dataset.value)
+      );
+
+      // 标签容器与「+ 自定义」按钮、编辑面板互相独立，重绘标签不会破坏其他结构
+      const list = document.createElement("div");
+      list.className = "chip-list";
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "chip chip-edit";
+      editBtn.dataset.action = "edit-quick-tags";
+      editBtn.title = "自定义快捷标签（保存在本机浏览器）";
+      editBtn.textContent = "+ 自定义";
+      group.replaceChildren(list, editBtn);
+
+      const renderChips = (custom) => renderQuickChips(list, mergeQuickTags(defaults, custom));
+      renderChips(readQuickTags(targetId) || []);
 
       group.addEventListener("click", (e) => {
         const chip = e.target.closest(".chip");
         if (!chip) return;
         if (chip.dataset.action === "edit-quick-tags") {
-          openQuickTagEditor(group, targetId, defaults);
+          openQuickTagEditor(group, targetId, defaults, renderChips);
           return;
         }
-        if (targetId === "inputKeywords") {
-          const tag = chip.dataset.value;
-          const values = targetInput.value
-            .split(/[,，]/)
-            .map((value) => value.trim())
-            .filter(Boolean);
-          const index = values.findIndex((value) => value.toLowerCase() === tag.toLowerCase());
-          if (index >= 0) {
-            values.splice(index, 1);
-          } else {
-            values.push(tag);
-          }
-          targetInput.value = values.join(", ");
-          targetInput.focus();
-          return;
-        }
-        targetInput.value = chip.dataset.value;
-        targetInput.focus();
+        toggleQuickTag(targetInput, chip.dataset.value);
       });
     });
 
