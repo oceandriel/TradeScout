@@ -65,8 +65,12 @@
 
           <form id="searchForm" class="form-grid">
             <div class="form-group">
-              <label for="inputIndustry">目标行业 <span class="req">*</span></label>
-              <input id="inputIndustry" type="text" required />
+              <label for="entryIndustry">目标行业 <span class="req">*</span></label>
+              <div class="tag-field" data-target="inputIndustry">
+                <div class="tag-field-tags" data-tag-list></div>
+                <input id="entryIndustry" class="tag-field-entry" type="text" placeholder="输入行业后回车添加，或点击下方标签" />
+                <input type="hidden" id="inputIndustry" />
+              </div>
               <div class="quick-chips" data-target="inputIndustry">
                 <button type="button" class="chip" data-value="LED Lighting">LED Lighting</button>
                 <button type="button" class="chip" data-value="Solar Inverter">Solar Inverter</button>
@@ -76,8 +80,12 @@
             </div>
 
             <div class="form-group">
-              <label for="inputCountry">目标国家 / 地区 <span class="req">*</span></label>
-              <input id="inputCountry" type="text" required />
+              <label for="entryCountry">目标国家 / 地区 <span class="req">*</span></label>
+              <div class="tag-field" data-target="inputCountry">
+                <div class="tag-field-tags" data-tag-list></div>
+                <input id="entryCountry" class="tag-field-entry" type="text" placeholder="输入国家后回车添加，或点击下方标签" />
+                <input type="hidden" id="inputCountry" />
+              </div>
               <div class="quick-chips" data-target="inputCountry">
                 <button type="button" class="chip" data-value="Germany">Germany</button>
                 <button type="button" class="chip" data-value="United States">United States</button>
@@ -89,8 +97,12 @@
             </div>
 
             <div class="form-group full-row">
-              <label for="inputKeywords">补充关键词 / 客户类型（可选）</label>
-              <input id="inputKeywords" type="text" placeholder="importer, distributor, wholesaler, OEM（留空自动匹配 B2B 买家）" />
+              <label for="entryKeywords">补充关键词 / 客户类型（可选）</label>
+              <div class="tag-field" data-target="inputKeywords">
+                <div class="tag-field-tags" data-tag-list></div>
+                <input id="entryKeywords" class="tag-field-entry" type="text" placeholder="importer, distributor, wholesaler（回车添加，留空自动匹配 B2B 买家）" />
+                <input type="hidden" id="inputKeywords" />
+              </div>
               <div class="quick-chips" data-target="inputKeywords">
                 <button type="button" class="chip" data-value="importer">importer</button>
                 <button type="button" class="chip" data-value="distributor">distributor</button>

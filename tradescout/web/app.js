@@ -118,17 +118,37 @@
   // Quick tags (customizable, stored per browser)
   // ------------------------------------------------------------------
 
-  const QUICK_TAGS_PREFIX = "tradescout.quickTags.";
+  // v2：保存的是完整标签列表（含默认标签），允许修改或删除默认标签
+  const QUICK_TAGS_PREFIX = "tradescout.quickTags.v2.";
+  const LEGACY_QUICK_TAGS_PREFIX = "tradescout.quickTags.";
 
-  function readQuickTags(targetId) {
+  function readStorageTags(prefix, targetId) {
     try {
-      const raw = localStorage.getItem(QUICK_TAGS_PREFIX + targetId);
+      const raw = localStorage.getItem(prefix + targetId);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return null;
-      return parsed.filter((tag) => typeof tag === "string" && tag.trim());
+      return normalizeQuickTags(parsed.filter((tag) => typeof tag === "string"));
     } catch {
       return null;
+    }
+  }
+
+  function readQuickTags(targetId) {
+    return readStorageTags(QUICK_TAGS_PREFIX, targetId);
+  }
+
+  // 旧版本只保存增量自定义标签，首次读取时与默认标签合并后迁移
+  function migrateLegacyQuickTags(targetId, defaults) {
+    const legacy = readStorageTags(LEGACY_QUICK_TAGS_PREFIX, targetId);
+    if (!legacy) return;
+    if (readQuickTags(targetId) === null) {
+      writeQuickTags(targetId, normalizeQuickTags([...defaults, ...legacy]));
+    }
+    try {
+      localStorage.removeItem(LEGACY_QUICK_TAGS_PREFIX + targetId);
+    } catch {
+      // ignore
     }
   }
 
@@ -143,6 +163,7 @@
   function removeQuickTags(targetId) {
     try {
       localStorage.removeItem(QUICK_TAGS_PREFIX + targetId);
+      localStorage.removeItem(LEGACY_QUICK_TAGS_PREFIX + targetId);
     } catch {
       // ignore
     }
@@ -163,12 +184,7 @@
   }
 
   function parseQuickTags(text) {
-    return normalizeQuickTags(String(text || "").split(/[,，]/)).slice(0, 16);
-  }
-
-  // 自定义标签只做增量合并，不再覆盖默认标签
-  function mergeQuickTags(defaults, custom) {
-    return normalizeQuickTags([...(defaults || []), ...(custom || [])]);
+    return normalizeQuickTags(String(text || "").split(/[,，]/)).slice(0, 24);
   }
 
   function renderQuickChips(list, tags) {
@@ -184,60 +200,147 @@
     document.querySelectorAll(".quick-editor").forEach((editor) => editor.remove());
   }
 
-  // 快捷标签点击统一按多值追加/取消，避免覆盖输入框里已有的内容
-  function toggleQuickTag(input, tag) {
-    const values = input.value
-      .split(/[,，]/)
-      .map((value) => value.trim())
-      .filter(Boolean);
-    const index = values.findIndex((value) => value.toLowerCase() === tag.toLowerCase());
-    if (index >= 0) {
-      values.splice(index, 1);
-    } else {
-      values.push(tag);
-    }
-    input.value = values.join(", ");
-    input.focus();
+  // ------------------------------------------------------------------
+  // Tag input fields (each value is an independent removable tag)
+  // ------------------------------------------------------------------
+
+  const tagFields = new Map();
+
+  function createTagField(targetId) {
+    const root = document.querySelector(`.tag-field[data-target="${targetId}"]`);
+    const hidden = document.getElementById(targetId);
+    if (!root || !hidden) return null;
+
+    const listEl = root.querySelector("[data-tag-list]");
+    const entry = root.querySelector(".tag-field-entry");
+    let tags = [];
+
+    const render = () => {
+      listEl.innerHTML = tags
+        .map(
+          (tag) =>
+            `<span class="tag">${escapeHtml(tag)}<button type="button" class="tag-remove" data-tag="${escapeHtml(tag)}" aria-label="移除 ${escapeHtml(tag)}">×</button></span>`
+        )
+        .join("");
+      hidden.value = tags.join(", ");
+    };
+
+    const setTags = (next) => {
+      tags = normalizeQuickTags(next);
+      render();
+    };
+
+    const toggle = (tag) => {
+      const index = tags.findIndex((value) => value.toLowerCase() === tag.toLowerCase());
+      if (index >= 0) {
+        tags.splice(index, 1);
+      } else {
+        tags.push(tag);
+      }
+      render();
+    };
+
+    // 把输入框里尚未回车确认的文字转为标签
+    const commitEntry = () => {
+      const values = parseQuickTags(entry.value);
+      entry.value = "";
+      if (values.length) setTags([...tags, ...values]);
+    };
+
+    root.addEventListener("click", (e) => {
+      const removeBtn = e.target.closest("[data-tag]");
+      if (removeBtn) {
+        toggle(removeBtn.dataset.tag);
+        entry.focus();
+        return;
+      }
+      if (!e.target.closest(".tag-field-entry")) entry.focus();
+    });
+
+    entry.addEventListener("keydown", (e) => {
+      if (e.isComposing) return; // 中文输入法组词中不处理
+      if (e.key === "Enter") {
+        e.preventDefault();
+        commitEntry();
+      } else if (e.key === "," || e.key === "，") {
+        e.preventDefault();
+        commitEntry();
+      } else if (e.key === "Backspace" && !entry.value && tags.length) {
+        tags.pop();
+        render();
+      }
+    });
+
+    entry.addEventListener("blur", commitEntry);
+
+    const api = { getTags: () => [...tags], setTags, toggle, commitEntry, focus: () => entry.focus() };
+    tagFields.set(targetId, api);
+    return api;
   }
 
-  function openQuickTagEditor(group, targetId, defaults, renderChips) {
+  function openQuickTagEditor(group, targetId, defaults, renderChips, currentTags) {
     if (group.querySelector(".quick-editor")) return;
     closeQuickEditors(); // 同一时刻只允许一个编辑面板，避免多个面板互相覆盖标签状态
 
-    const defaultKeys = new Set(defaults.map((tag) => tag.toLowerCase()));
-    const customTags = (readQuickTags(targetId) || []).filter(
-      (tag) => !defaultKeys.has(tag.toLowerCase())
-    );
+    // 编辑面板内按单个标签维护：回车追加一个、点 × 删除一个，保存后整体生效
+    let working = normalizeQuickTags(currentTags());
     const editor = document.createElement("div");
     editor.className = "quick-editor";
     editor.innerHTML = `
-      <input type="text" class="quick-editor-input" placeholder="用逗号分隔，追加到默认标签之后" />
+      <div class="quick-editor-tags"></div>
+      <input type="text" class="quick-editor-input" placeholder="输入一个标签，回车添加" />
       <button type="button" class="btn btn-primary btn-sm" data-action="save">保存</button>
       <button type="button" class="btn btn-ghost btn-sm" data-action="reset">恢复默认</button>
       <button type="button" class="btn btn-ghost btn-sm" data-action="cancel">取消</button>
     `;
+    const tagsEl = editor.querySelector(".quick-editor-tags");
     const input = editor.querySelector(".quick-editor-input");
-    input.value = customTags.join(", ");
+
+    const renderWorking = () => {
+      tagsEl.innerHTML = working.length
+        ? working
+            .map(
+              (tag) =>
+                `<span class="tag">${escapeHtml(tag)}<button type="button" class="tag-remove" data-remove="${escapeHtml(tag)}" aria-label="移除 ${escapeHtml(tag)}">×</button></span>`
+            )
+            .join("")
+        : '<span class="quick-editor-empty">当前没有标签</span>';
+    };
+    renderWorking();
     group.appendChild(editor);
     input.focus();
-    input.select();
+
+    const addFromInput = () => {
+      const values = parseQuickTags(input.value);
+      if (!values.length) return;
+      working = normalizeQuickTags([...working, ...values]);
+      input.value = "";
+      renderWorking();
+    };
 
     const save = () => {
-      // 默认标签已单独渲染，自定义列表里不再重复保存它们
-      const tags = parseQuickTags(input.value).filter((tag) => !defaultKeys.has(tag.toLowerCase()));
-      writeQuickTags(targetId, tags);
-      renderChips(tags);
+      addFromInput();
+      writeQuickTags(targetId, working);
+      renderChips(working);
       editor.remove();
-      showToast("快捷标签已保存");
+      showToast(working.length ? "快捷标签已保存" : "已清空快捷标签");
     };
 
     editor.addEventListener("click", (e) => {
+      const removeBtn = e.target.closest("[data-remove]");
+      if (removeBtn) {
+        const target = removeBtn.dataset.remove.toLowerCase();
+        working = working.filter((tag) => tag.toLowerCase() !== target);
+        renderWorking();
+        input.focus();
+        return;
+      }
       const action = e.target.closest("[data-action]")?.dataset.action;
       if (action === "save") {
         save();
       } else if (action === "reset") {
         removeQuickTags(targetId);
-        renderChips([]);
+        renderChips(defaults);
         editor.remove();
         showToast("已恢复默认快捷标签");
       } else if (action === "cancel") {
@@ -246,9 +349,10 @@
     });
 
     input.addEventListener("keydown", (e) => {
+      if (e.isComposing) return; // 中文输入法组词中不处理
       if (e.key === "Enter") {
         e.preventDefault();
-        save();
+        addFromInput();
       } else if (e.key === "Escape") {
         editor.remove();
       }
@@ -772,11 +876,14 @@
 
     document.getElementById("configWarningBtn").addEventListener("click", () => switchTab("settings"));
 
+    // 多值标签输入框（每个值渲染为独立标签）
+    document.querySelectorAll(".tag-field").forEach((el) => createTagField(el.dataset.target));
+
     // Quick-fill chips (customizable per browser)
     document.querySelectorAll(".quick-chips").forEach((group) => {
       const targetId = group.dataset.target;
-      const targetInput = document.getElementById(targetId);
-      if (!targetInput) return;
+      const field = tagFields.get(targetId);
+      if (!field) return;
 
       const defaults = normalizeQuickTags(
         Array.from(group.querySelectorAll(".chip")).map((chip) => chip.dataset.value)
@@ -793,31 +900,45 @@
       editBtn.textContent = "+ 自定义";
       group.replaceChildren(list, editBtn);
 
-      const renderChips = (custom) => renderQuickChips(list, mergeQuickTags(defaults, custom));
-      renderChips(readQuickTags(targetId) || []);
+      const renderChips = (tags) => renderQuickChips(list, tags);
+      // 本地无自定义列表时以 HTML 里的默认标签为准
+      const currentTags = () => readQuickTags(targetId) || defaults;
+      migrateLegacyQuickTags(targetId, defaults);
+      renderChips(currentTags());
 
       group.addEventListener("click", (e) => {
         const chip = e.target.closest(".chip");
         if (!chip) return;
         if (chip.dataset.action === "edit-quick-tags") {
-          openQuickTagEditor(group, targetId, defaults, renderChips);
+          openQuickTagEditor(group, targetId, defaults, renderChips, currentTags);
           return;
         }
-        toggleQuickTag(targetInput, chip.dataset.value);
+        field.toggle(chip.dataset.value);
       });
     });
 
     // Search form submit
     document.getElementById("searchForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      // 输入框里尚未回车确认的文字先转成标签
+      ["inputIndustry", "inputCountry", "inputKeywords"].forEach((targetId) => {
+        tagFields.get(targetId)?.commitEntry();
+      });
+      const industry = document.getElementById("inputIndustry").value.trim();
+      const country = document.getElementById("inputCountry").value.trim();
+      if (!industry || !country) {
+        showToast("请至少填写目标行业与目标国家 / 地区", true);
+        tagFields.get(industry ? "inputCountry" : "inputIndustry")?.focus();
+        return;
+      }
       const btn = document.getElementById("btnStartSearch");
       btn.disabled = true;
       try {
         const res = await api("/api/tasks", {
           method: "POST",
           body: JSON.stringify({
-            industry: document.getElementById("inputIndustry").value.trim(),
-            country: document.getElementById("inputCountry").value.trim(),
+            industry,
+            country,
             keywords: document.getElementById("inputKeywords").value.trim(),
             max_queries: Number(document.getElementById("selectDepth").value),
             crawl_websites: document.getElementById("chkCrawl").checked,
