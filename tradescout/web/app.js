@@ -187,17 +187,23 @@
     return normalizeQuickTags(String(text || "").split(/[,，]/)).slice(0, 24);
   }
 
-  function renderQuickChips(list, tags) {
+  // 自定义状态下直接在原标签上加 ×，点击即删除，不再在面板里复制一份
+  function renderQuickChips(list, tags, editing) {
     list.innerHTML = tags
-      .map(
-        (tag) =>
-          `<button type="button" class="chip" data-value="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`
+      .map((tag) =>
+        editing
+          ? `<span class="chip chip-editing">${escapeHtml(tag)}<button type="button" class="tag-remove" data-remove="${escapeHtml(tag)}" aria-label="删除 ${escapeHtml(tag)}">×</button></span>`
+          : `<button type="button" class="chip" data-value="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`
       )
       .join("");
   }
 
+  // 处于「自定义」状态的标签组，退出时统一还原
+  const activeQuickEditors = new Set();
+
   function closeQuickEditors() {
-    document.querySelectorAll(".quick-editor").forEach((editor) => editor.remove());
+    Array.from(activeQuickEditors).forEach((exit) => exit());
+    activeQuickEditors.clear();
   }
 
   // ------------------------------------------------------------------
@@ -278,73 +284,31 @@
     return api;
   }
 
-  function openQuickTagEditor(group, targetId, defaults, renderChips, currentTags) {
-    if (group.querySelector(".quick-editor")) return;
-    closeQuickEditors(); // 同一时刻只允许一个编辑面板，避免多个面板互相覆盖标签状态
-
-    // 编辑面板内按单个标签维护：回车追加一个、点 × 删除一个，保存后整体生效
-    let working = normalizeQuickTags(currentTags());
+  // 自定义面板只负责新增标签与恢复默认，删除直接点原标签上的 ×
+  function createQuickEditor(group, targetId, defaults, currentTags, renderChips, exitEditing) {
     const editor = document.createElement("div");
     editor.className = "quick-editor";
     editor.innerHTML = `
-      <div class="quick-editor-tags"></div>
       <input type="text" class="quick-editor-input" placeholder="输入一个标签，回车添加" />
-      <button type="button" class="btn btn-primary btn-sm" data-action="save">保存</button>
       <button type="button" class="btn btn-ghost btn-sm" data-action="reset">恢复默认</button>
-      <button type="button" class="btn btn-ghost btn-sm" data-action="cancel">取消</button>
     `;
-    const tagsEl = editor.querySelector(".quick-editor-tags");
     const input = editor.querySelector(".quick-editor-input");
-
-    const renderWorking = () => {
-      tagsEl.innerHTML = working.length
-        ? working
-            .map(
-              (tag) =>
-                `<span class="tag">${escapeHtml(tag)}<button type="button" class="tag-remove" data-remove="${escapeHtml(tag)}" aria-label="移除 ${escapeHtml(tag)}">×</button></span>`
-            )
-            .join("")
-        : '<span class="quick-editor-empty">当前没有标签</span>';
-    };
-    renderWorking();
-    group.appendChild(editor);
-    input.focus();
 
     const addFromInput = () => {
       const values = parseQuickTags(input.value);
       if (!values.length) return;
-      working = normalizeQuickTags([...working, ...values]);
       input.value = "";
-      renderWorking();
-    };
-
-    const save = () => {
-      addFromInput();
-      writeQuickTags(targetId, working);
-      renderChips(working);
-      editor.remove();
-      showToast(working.length ? "快捷标签已保存" : "已清空快捷标签");
+      const next = normalizeQuickTags([...currentTags(), ...values]);
+      writeQuickTags(targetId, next);
+      renderChips(next);
+      showToast(values.length > 1 ? `已添加 ${values.length} 个标签` : `已添加「${values[0]}」`);
     };
 
     editor.addEventListener("click", (e) => {
-      const removeBtn = e.target.closest("[data-remove]");
-      if (removeBtn) {
-        const target = removeBtn.dataset.remove.toLowerCase();
-        working = working.filter((tag) => tag.toLowerCase() !== target);
-        renderWorking();
-        input.focus();
-        return;
-      }
-      const action = e.target.closest("[data-action]")?.dataset.action;
-      if (action === "save") {
-        save();
-      } else if (action === "reset") {
+      if (e.target.closest('[data-action="reset"]')) {
         removeQuickTags(targetId);
         renderChips(defaults);
-        editor.remove();
         showToast("已恢复默认快捷标签");
-      } else if (action === "cancel") {
-        editor.remove();
       }
     });
 
@@ -354,9 +318,12 @@
         e.preventDefault();
         addFromInput();
       } else if (e.key === "Escape") {
-        editor.remove();
+        exitEditing();
       }
     });
+
+    group.appendChild(editor);
+    input.focus();
   }
 
   // ------------------------------------------------------------------
@@ -900,20 +867,58 @@
       editBtn.textContent = "+ 自定义";
       group.replaceChildren(list, editBtn);
 
-      const renderChips = (tags) => renderQuickChips(list, tags);
+      let editing = false;
+      const renderChips = (tags) => renderQuickChips(list, tags, editing);
       // 本地无自定义列表时以 HTML 里的默认标签为准
       const currentTags = () => readQuickTags(targetId) || defaults;
+
+      const exitEditing = () => {
+        if (!editing) return;
+        editing = false;
+        activeQuickEditors.delete(exitEditing);
+        editBtn.textContent = "+ 自定义";
+        editBtn.title = "自定义快捷标签（保存在本机浏览器）";
+        group.querySelector(".quick-editor")?.remove();
+        renderChips(currentTags());
+      };
+
+      const enterEditing = () => {
+        if (editing) return;
+        closeQuickEditors(); // 同一时刻只允许一个标签组处于自定义状态
+        editing = true;
+        activeQuickEditors.add(exitEditing);
+        editBtn.textContent = "完成";
+        editBtn.title = "退出自定义";
+        renderChips(currentTags());
+        createQuickEditor(group, targetId, defaults, currentTags, renderChips, exitEditing);
+        showToast("点标签后的 × 直接删除，输入框回车添加");
+      };
+
       migrateLegacyQuickTags(targetId, defaults);
       renderChips(currentTags());
 
       group.addEventListener("click", (e) => {
         const chip = e.target.closest(".chip");
         if (!chip) return;
-        if (chip.dataset.action === "edit-quick-tags") {
-          openQuickTagEditor(group, targetId, defaults, renderChips, currentTags);
+        // 自定义状态下的 × 直接删除该标签并即时保存
+        const removeBtn = e.target.closest("[data-remove]");
+        if (removeBtn) {
+          const tag = removeBtn.dataset.remove;
+          const next = currentTags().filter((value) => value.toLowerCase() !== tag.toLowerCase());
+          writeQuickTags(targetId, next);
+          renderChips(next);
+          showToast(`已删除「${tag}」`);
           return;
         }
-        field.toggle(chip.dataset.value);
+        if (chip.dataset.action === "edit-quick-tags") {
+          if (editing) {
+            exitEditing();
+          } else {
+            enterEditing();
+          }
+          return;
+        }
+        if (chip.dataset.value) field.toggle(chip.dataset.value);
       });
     });
 

@@ -437,6 +437,15 @@ textarea {
   color: var(--muted);
 }
 
+/* 自定义状态：标签本体后直接带 ×，点击即删除 */
+.chip-editing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+  cursor: default;
+}
+
 /* 多值标签输入框：每个值渲染为独立可删除的标签 */
 .tag-field {
   display: flex;
@@ -523,22 +532,8 @@ textarea {
 }
 
 .quick-editor input {
-  flex: 1 1 100%;
+  flex: 1 1 180px;
   min-width: 0;
-  font-size: 13px;
-}
-
-.quick-editor-tags {
-  flex: 1 1 100%;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-height: 96px;
-  overflow-y: auto;
-}
-
-.quick-editor-empty {
-  color: var(--muted);
   font-size: 13px;
 }
 
