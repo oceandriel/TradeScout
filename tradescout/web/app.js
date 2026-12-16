@@ -1330,7 +1330,6 @@
     // Edit modal
     document.getElementById("btnCloseModal").addEventListener("click", closeEditModal);
     document.getElementById("btnCancelModal").addEventListener("click", closeEditModal);
-    document.querySelector("#editModal .modal-backdrop").addEventListener("click", closeEditModal);
     ["editEmail", "editCompanyName", "editIndustry", "editCountry", "editWebsite"].forEach((id) => {
       document.getElementById(id).addEventListener("input", syncEditModalEmailActions);
     });
@@ -1345,7 +1344,6 @@
     // Compose mailto modal
     document.getElementById("btnCloseComposeModal").addEventListener("click", closeComposeModal);
     document.getElementById("btnCancelComposeModal").addEventListener("click", closeComposeModal);
-    document.querySelector("#composeModal .modal-backdrop").addEventListener("click", closeComposeModal);
     document.getElementById("composeSubject").addEventListener("input", () => {
       syncComposeMailtoAnchor();
       scheduleComposeDraftSave();
