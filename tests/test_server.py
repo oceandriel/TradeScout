@@ -58,7 +58,7 @@ class TestHTTPServer(unittest.TestCase):
         self.assertEqual(st_js, 200)
         js_text = body_js.decode("utf-8")
         self.assertIn("buildMailtoUri", js_text)
-        self.assertIn("buildEmailDraft", js_text)
+        self.assertIn("MAIL_DRAFT_KEY", js_text)
 
         status, body = self._req("/api/health")
         self.assertEqual(status, 200)

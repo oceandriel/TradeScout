@@ -497,7 +497,7 @@
           <label for="editEmail">邮箱</label>
           <input id="editEmail" type="email" />
           <div id="editEmailActions" class="inline-email-actions hidden">
-            <a id="editMailtoLink" class="btn btn-secondary btn-sm" href="#">打开邮件客户端</a>
+            <a id="editMailtoLink" class="btn btn-secondary btn-sm" href="#" title="使用你保存的草稿打开系统默认邮件客户端">打开邮件客户端</a>
             <button id="btnEditCompose" class="btn btn-ghost btn-sm" type="button">编辑开发信</button>
             <button id="btnEditCopyEmail" class="btn btn-ghost btn-sm" type="button">复制邮箱</button>
           </div>
@@ -529,7 +529,7 @@
       <div class="modal-header">
         <div>
           <h3>快捷发送邮件</h3>
-          <span class="hint-text">仅调用系统默认邮件客户端并预填草稿，不会自动发送邮件</span>
+          <span class="hint-text">邮件内容完全由你自己编写，草稿保存在本机浏览器，所有客户共用同一份；不会自动发送邮件</span>
         </div>
         <button id="btnCloseComposeModal" class="btn btn-ghost btn-sm" type="button" aria-label="关闭">✕</button>
       </div>
@@ -543,16 +543,18 @@
         </div>
         <div class="form-group full-row">
           <label for="composeSubject">邮件主题（可编辑）</label>
-          <input id="composeSubject" type="text" />
+          <input id="composeSubject" type="text" placeholder="填写你的邮件主题" />
         </div>
         <div class="form-group full-row">
           <label for="composeBody">邮件正文（可编辑）</label>
-          <textarea id="composeBody" rows="9"></textarea>
+          <textarea id="composeBody" rows="9" placeholder="在这里编写你的开发信草稿，输入后自动保存"></textarea>
         </div>
         <div class="compose-footer full-row">
           <div class="compose-footer-left">
-            <button id="btnComposeReset" class="btn btn-ghost btn-sm" type="button">恢复默认模板</button>
+            <button id="btnComposeSave" class="btn btn-secondary btn-sm" type="button">保存草稿</button>
+            <button id="btnComposeClear" class="btn btn-ghost btn-sm" type="button">清空草稿</button>
             <button id="btnComposeCopyAll" class="btn btn-ghost btn-sm" type="button">复制主题与正文</button>
+            <span id="composeDraftStatus" class="draft-status"></span>
           </div>
           <div class="compose-footer-right">
             <button id="btnCancelComposeModal" class="btn btn-ghost" type="button">关闭</button>

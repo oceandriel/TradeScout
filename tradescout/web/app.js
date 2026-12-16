@@ -12,7 +12,6 @@
     leadsCache: [],
     leadsView: "active", // active=客户库，trash=回收站
     leadsSelection: new Set(), // 客户库勾选的客户 ID（字符串形式）
-    composeLead: null,
   };
 
   // ------------------------------------------------------------------
@@ -67,29 +66,48 @@
     return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
   }
 
-  function buildEmailDraft(lead) {
-    const company = String(lead.company_name || "").trim() || "your company";
-    const contact = String(lead.contact_person || "").trim();
-    const industry = String(lead.industry || "").trim() || "your industry";
-    const country = String(lead.country || "").trim();
-    const website = String(lead.website || "").trim();
+  // 邮件草稿完全由用户自己编写，保存在本机浏览器，所有客户共用同一份
+  const MAIL_DRAFT_KEY = "tradescout.mailDraft.v1";
+  let composeDraftTimer = null;
 
-    const greeting = contact ? `Dear ${contact},` : `Dear ${company} Team,`;
-    const locationPart = country ? ` in ${country}` : "";
-    const websitePart = website ? `\nCompany Website: ${website}` : "";
+  function readMailDraft() {
+    try {
+      const raw = localStorage.getItem(MAIL_DRAFT_KEY);
+      if (!raw) return { subject: "", body: "", updated_at: "" };
+      const parsed = JSON.parse(raw);
+      return {
+        subject: String(parsed.subject || ""),
+        body: String(parsed.body || ""),
+        updated_at: String(parsed.updated_at || ""),
+      };
+    } catch {
+      return { subject: "", body: "", updated_at: "" };
+    }
+  }
 
-    const subject = `B2B Cooperation Inquiry - ${industry} (${company})`;
-    const body =
-      `${greeting}\n\n` +
-      `I hope this email finds you well.\n\n` +
-      `We came across ${company}${locationPart} while researching partners in the ${industry} sector and would love to explore potential B2B supply or distribution cooperation.` +
-      `${websitePart}\n\n` +
-      `If this aligns with your sourcing needs, please let us know and we would be happy to share our product catalog and quotation.\n\n` +
-      `Best regards,\n` +
-      `[Your Name]\n` +
-      `[Your Company]`;
+  function writeMailDraft(subject, body) {
+    try {
+      localStorage.setItem(
+        MAIL_DRAFT_KEY,
+        JSON.stringify({ subject: String(subject || ""), body: String(body || ""), updated_at: new Date().toISOString() })
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
-    return { subject, body };
+  function clearMailDraft() {
+    try {
+      localStorage.removeItem(MAIL_DRAFT_KEY);
+    } catch {
+      // 浏览器禁用本地存储时忽略
+    }
+  }
+
+  function buildDraftMailto(email) {
+    const draft = readMailDraft();
+    return buildMailtoUri(email, draft.subject.trim(), draft.body.trim());
   }
 
   function buildMailtoUri(email, subject, body) {
@@ -642,11 +660,10 @@
           </div>
         </div>`;
     }
-    const draft = buildEmailDraft(lead);
-    const mailtoHref = buildMailtoUri(email, draft.subject, draft.body);
+    const mailtoHref = buildDraftMailto(email);
     return `
       <div class="email-cell">
-        <a class="email-mailto-link" href="${escapeHtml(mailtoHref)}" title="点击调用系统默认邮件客户端">${escapeHtml(email)}</a>
+        <a class="email-mailto-link" data-email="${escapeHtml(email)}" href="${escapeHtml(mailtoHref)}" title="使用你保存的草稿打开系统默认邮件客户端">${escapeHtml(email)}</a>
         <div class="email-actions">
           <button type="button" class="copy-btn compose-btn" data-compose-id="${escapeHtml(lead.id ?? "")}" data-compose-email="${escapeHtml(email)}">写信</button>
           <button type="button" class="copy-btn" data-copy="${escapeHtml(email)}">复制</button>
@@ -916,8 +933,8 @@
       actionsEl.classList.add("hidden");
       return;
     }
-    const draft = buildEmailDraft(snapshot);
-    document.getElementById("editMailtoLink").href = buildMailtoUri(snapshot.email, draft.subject, draft.body);
+    const draft = readMailDraft();
+    document.getElementById("editMailtoLink").href = buildMailtoUri(snapshot.email, draft.subject.trim(), draft.body.trim());
     actionsEl.classList.remove("hidden");
   }
 
@@ -945,22 +962,84 @@
     document.getElementById("composeMailtoAnchor").href = buildMailtoUri(email, subject, body);
   }
 
+  function formatDraftTime(iso) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function updateComposeDraftStatus() {
+    const el = document.getElementById("composeDraftStatus");
+    if (!el) return;
+    const draft = readMailDraft();
+    el.textContent = draft.updated_at
+      ? `草稿已保存在本机 · ${formatDraftTime(draft.updated_at)}`
+      : "尚未保存草稿，编写内容后会自动保存";
+  }
+
+  // 保存草稿后同步刷新表格中已渲染的邮件链接，避免仍指向旧内容
+  function refreshDraftMailtoLinks() {
+    document.querySelectorAll(".email-mailto-link[data-email]").forEach((link) => {
+      link.href = buildDraftMailto(link.dataset.email);
+    });
+    const editLink = document.getElementById("editMailtoLink");
+    const editEmail = document.getElementById("editEmail")?.value.trim();
+    if (editLink && isValidEmail(editEmail)) {
+      editLink.href = buildDraftMailto(editEmail);
+    }
+  }
+
+  function saveComposeDraft(silent) {
+    clearTimeout(composeDraftTimer);
+    composeDraftTimer = null;
+    const subject = document.getElementById("composeSubject").value;
+    const body = document.getElementById("composeBody").value;
+    if (!writeMailDraft(subject, body)) {
+      if (!silent) showToast("草稿保存失败，请检查浏览器本地存储设置", true);
+      return;
+    }
+    refreshDraftMailtoLinks();
+    updateComposeDraftStatus();
+    if (!silent) showToast("草稿已保存，所有客户共用这份内容");
+  }
+
+  function scheduleComposeDraftSave() {
+    clearTimeout(composeDraftTimer);
+    composeDraftTimer = setTimeout(() => saveComposeDraft(true), 500);
+  }
+
+  function clearComposeDraft() {
+    if (!confirm("确定清空草稿吗？清空后需要重新编写邮件内容。")) return;
+    clearTimeout(composeDraftTimer);
+    composeDraftTimer = null;
+    clearMailDraft();
+    document.getElementById("composeSubject").value = "";
+    document.getElementById("composeBody").value = "";
+    syncComposeMailtoAnchor();
+    refreshDraftMailtoLinks();
+    updateComposeDraftStatus();
+    showToast("草稿已清空");
+  }
+
   function openComposeModal(lead) {
     const email = String(lead.email || "").trim();
     if (!isValidEmail(email)) {
       showToast("该客户暂无有效邮箱地址", true);
       return;
     }
-    state.composeLead = { ...lead, email };
-    const draft = buildEmailDraft(state.composeLead);
+    const draft = readMailDraft();
     document.getElementById("composeTo").value = email;
     document.getElementById("composeSubject").value = draft.subject;
     document.getElementById("composeBody").value = draft.body;
     syncComposeMailtoAnchor();
+    updateComposeDraftStatus();
     document.getElementById("composeModal").classList.remove("hidden");
   }
 
   function closeComposeModal() {
+    // 关闭前保存一次，确保输入中的草稿不丢失
+    saveComposeDraft(true);
     document.getElementById("composeModal").classList.add("hidden");
   }
 
@@ -1267,16 +1346,16 @@
     document.getElementById("btnCloseComposeModal").addEventListener("click", closeComposeModal);
     document.getElementById("btnCancelComposeModal").addEventListener("click", closeComposeModal);
     document.querySelector("#composeModal .modal-backdrop").addEventListener("click", closeComposeModal);
-    document.getElementById("composeSubject").addEventListener("input", syncComposeMailtoAnchor);
-    document.getElementById("composeBody").addEventListener("input", syncComposeMailtoAnchor);
-    document.getElementById("btnComposeReset").addEventListener("click", () => {
-      if (!state.composeLead) return;
-      const draft = buildEmailDraft(state.composeLead);
-      document.getElementById("composeSubject").value = draft.subject;
-      document.getElementById("composeBody").value = draft.body;
+    document.getElementById("composeSubject").addEventListener("input", () => {
       syncComposeMailtoAnchor();
-      showToast("已恢复默认邮件模板");
+      scheduleComposeDraftSave();
     });
+    document.getElementById("composeBody").addEventListener("input", () => {
+      syncComposeMailtoAnchor();
+      scheduleComposeDraftSave();
+    });
+    document.getElementById("btnComposeSave").addEventListener("click", () => saveComposeDraft(false));
+    document.getElementById("btnComposeClear").addEventListener("click", clearComposeDraft);
     document.getElementById("btnComposeCopyEmail").addEventListener("click", () => {
       const email = document.getElementById("composeTo").value.trim();
       if (email) copyText(email, "邮箱已复制到剪贴板");
