@@ -162,15 +162,6 @@
     }
   }
 
-  function removeQuickTags(targetId) {
-    try {
-      localStorage.removeItem(QUICK_TAGS_PREFIX + targetId);
-      localStorage.removeItem(LEGACY_QUICK_TAGS_PREFIX + targetId);
-    } catch {
-      // ignore
-    }
-  }
-
   function normalizeQuickTags(tags) {
     const seen = new Set();
     const result = [];
@@ -286,13 +277,12 @@
     return api;
   }
 
-  // 自定义面板只负责新增标签与恢复默认，删除直接点原标签上的 ×
-  function createQuickEditor(group, targetId, defaults, currentTags, renderChips, exitEditing) {
+  // 自定义面板只负责新增标签，删除直接点原标签上的 ×
+  function createQuickEditor(group, targetId, currentTags, renderChips, exitEditing) {
     const editor = document.createElement("div");
     editor.className = "quick-editor";
     editor.innerHTML = `
       <input type="text" class="quick-editor-input" placeholder="输入一个标签，回车添加" />
-      <button type="button" class="btn btn-ghost btn-sm" data-action="reset">恢复默认</button>
     `;
     const input = editor.querySelector(".quick-editor-input");
 
@@ -305,14 +295,6 @@
       renderChips(next);
       showToast(values.length > 1 ? `已添加 ${values.length} 个标签` : `已添加「${values[0]}」`);
     };
-
-    editor.addEventListener("click", (e) => {
-      if (e.target.closest('[data-action="reset"]')) {
-        removeQuickTags(targetId);
-        renderChips(defaults);
-        showToast("已恢复默认快捷标签");
-      }
-    });
 
     input.addEventListener("keydown", (e) => {
       if (e.isComposing) return; // 中文输入法组词中不处理
@@ -1137,7 +1119,7 @@
         editBtn.textContent = "完成";
         editBtn.title = "退出自定义";
         renderChips(currentTags());
-        createQuickEditor(group, targetId, defaults, currentTags, renderChips, exitEditing);
+        createQuickEditor(group, targetId, currentTags, renderChips, exitEditing);
         showToast("点标签后的 × 直接删除，输入框回车添加");
       };
 
